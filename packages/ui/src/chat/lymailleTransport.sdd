@@ -1,0 +1,81 @@
+Spec: lymailleTransport — transport de chat sur les événements de session lymaille
+
+Platform: TypeScript/Vue 3/`ai` (AI SDK)
+
+Purpose:
+  L'adaptateur du port `ChatTransport` de l'AI SDK (`packages/ui/src/ports.ts`) pour une session lymaille
+  (`dsd/app/sessions.md#FR-10`, `DEC-5`) : envoyer le message de l'utilisateur, puis traduire le flux SSE d'événements de
+  session (`SessionEvent` de miryad-core) en flux de morceaux `UIMessageChunk` pour `ChatSession`. Remplace
+  `chatEventsToUIStream.ts` (qui lisait `ChatEvent`, type hérité retiré avec l'ancien chat). Agnostique du
+  backend : le client REST est un port injecté.
+
+Owns:
+  ./lymailleTransport.ts
+  ./sessionEventsToUIStream.ts
+
+Can read:
+  ../ports.ts
+  /packages/protocol/src/lymaille.ts
+
+References:
+  /dsd/app/sessions.md — `FR-8`, `FR-9`, `FR-10`, `DEC-4`
+  /dsd/cli/chat.md — `FR-4`, `FR-5` (même vocabulaire d'événements côté terminal)
+
+Exposes:
+  `LymailleChatPort` : `sendMessage(id, text)`, `cancel(id)`, `openEvents(id, lastEventId?, signal)` -> flux de `SessionEvent`
+    (implémenté par l'adaptateur SSE de `frontend/src/api/lymailleClient.sdd`, injecté).
+  `lymailleTransport(port, sessionId)` -> `ChatTransport` : `sendMessages` envoie le DERNIER message utilisateur, ouvre le
+    flux d'événements du tour et rend `sessionEventsToUIStream(...)` ; `reconnectToStream` reprend avec `Last-Event-ID`.
+  `sessionEventsToUIStream(events, options?)` -> `ReadableStream<UIMessageChunk>`.
+
+Handles:
+  Correspondance des événements (`kind.type` du `SessionEvent` exporté, en `snake_case`) : `turn_started` → `start` ; `text_delta` → `text-start` (une fois) puis `text-delta` ;
+    `turn_ended` → `text-end` puis `finish` (le `response` complet fait foi si aucun fragment n'est arrivé) ; `script`
+    → une partie « script » repliée (fonctions MCP appelées, durée, succès ou erreur ; script complet et sortie à la demande) ;
+    `mcp_call` complète la ligne du script en cours ; `inference_retry`, `mcp_reconnect`, `overrun`, `empty_response`,
+    `response_truncated`, `turn_lease_lost` → partie « notice » visible ; `token_usage` → métadonnées d'usage ; `title_changed` →
+    titre de la conversation ; `todo_changed` → événement d'hôte pour le panneau des tâches ; `host` (`HostEvent` `{ kind, payload }`,
+    ex. `dashboard.show`) → transmis à l'hôte de l'écran tel quel ; `tool_call_summary` → ligne de résumé repliée ; `user_message`
+    et `other` ignorés (le message de l'utilisateur est déjà affiché). Toute autre variante est ignorée sans erreur. Le raisonnement du modèle n'est pas affiché (aucun événement de
+    flux).
+  Erreur de transport (SSE coupé, HTTP ≥ 400) : un morceau `error` lisible, le flux se ferme proprement ; une annulation par
+    l'utilisateur (`abort`) appelle `port.cancel(id)` puis ferme le flux sans erreur.
+  Reprise : l'événement SSE porte son numéro (`Last-Event-ID`) ; `reconnectToStream` rouvre depuis le dernier numéro reçu.
+
+Must:
+  Ne jamais perdre de texte : ce qui a été émis reste dans le message même si le tour est annulé ou en erreur.
+  Être total : toute séquence d'événements, y compris dans un ordre inattendu, laisse un flux valide et clos.
+  Ne rien journaliser du contenu des messages ni des scripts.
+
+Must not:
+  Appeler `fetch` directement (le port est injecté) ; inventer un champ absent des événements.
+
+Scenario: tour de texte
+  Given `TurnStarted`, trois `TextDelta`, `TurnEnded`
+  When le flux est traduit
+  Then `start`, `text-start`, trois `text-delta`, `text-end`, `finish`
+
+Scenario: script replié
+  Given un événement `Script` puis un `McpCall`
+  When le flux est traduit
+  Then une partie « script » avec fonctions et durée, script et sortie conservés
+
+Scenario: annulation
+  Given un tour en cours et un `abort` de l'appelant
+  When `abort`
+  Then `port.cancel(id)` est appelé, le texte déjà reçu est conservé, le flux se ferme sans erreur
+
+Scenario: SSE coupé
+  Given une erreur de lecture du flux
+  When elle survient
+  Then un morceau `error` lisible, flux clos
+
+Scenario: séquence inattendue
+  Given un `McpCall` sans script, puis `TurnEnded` sans fragment
+  When le flux est traduit
+  Then aucun plantage, le texte vient de `response`
+
+Tasks:
+  [ ] `lymailleTransport.ts`, `sessionEventsToUIStream.ts` et leurs tests (D2).
+  [ ] Retrait de `chatEventsToUIStream.ts` (+ `.spec.ts`, `chat-event.conformance.spec.ts`, `generated/chat-event.ts`) après
+    bascule (D3).

@@ -1,54 +1,63 @@
-Spec: contextChatBackend — accès API du chat contextuel
+Spec: contextChatBackend — session de chat d'un écran
 
 Platform: TypeScript
 
 Purpose:
-  Couche d'accès de `ContextChat` (../components/ContextChat.sdd) à l'API de l'app : trouver ou créer la
-  conversation d'un contexte (`settings`, `home`, `project`, `sandbox`), lister agents et profils de modèle,
-  changer le seul modèle de l'agent système `config`, fabriquer le `ChatBackend` de `@vanyline/ui` pour un
-  contexte et observer la fin des tours. Fichier existant, spec rédigée a posteriori (2026-10-18) à partir
-  du comportement livré.
+  Pour un écran (accueil, projet, sandbox, configuration), trouve ou ouvre la session lymaille de son contexte et fabrique
+  le `ChatBackend` de `@vanyline/ui` (`dsd/app/sessions.md#FR-5`, `DEC-6`, `DEC-7`, `DEC-9`). Remplace l'ancien accès aux
+  conversations par contexte (`POST /api/conversations`, agents système `system-*`) : l'agent découle du contexte, il n'y a plus de
+  sélecteur d'agent.
 
 Owns:
   ./contextChatBackend.ts
 
 Can read:
+  ./lymailleClient.sdd
   ../components/ContextChat.sdd
-  /app/src/system_agents.sdd
-  /app/src/api/conversations.sdd
 
 Exposes:
-  systemAgentName(kind) -> `system-<clé>` (`config` pour `settings`, sinon la clé du contexte).
-  findOrCreateContextConversation(kind, data, agentName?) : `GET /api/conversations` pour réutiliser la conversation du
-    même contexte, sinon `POST /api/conversations` avec `{ context: { kind, data }, agent_name? }`.
-  listAgents(), listModelProfiles(), setConfigAgentModel(agent, profileId) : `PUT` de la ligne d'agent avec le SEUL
-    `model_profile_id` modifié.
-  isNoModelProfileError / isNoModelProfileMessage : reconnaissent `NoModelProfile` (422 + marqueur `VNL-LLM-008`).
-  contextChatBackend(source) -> `ChatBackend`, observeTurns(...) : notifie la fin de chaque flux de tour (succès, erreur
-    ou interruption).
-  contextChatErrorMessage(err) : message lisible d'une erreur d'API.
+  `contextId(kind, data)` -> identifiant de contexte : `home` → `G_home` ; `settings` → `G_config` ; `project` →
+    `H_project_<nom>` ; `sandbox` → `H_sandbox_<owner>_<cr_name>` (`data.owner`, `data.sandbox` : nom K8s de la CR ; les noms
+    sont ceux de K8s, sans encodage). Refuse (`Error`) une donnée manquante ou un nom hors DNS-1123.
+  `findOrOpenSession(kind, data)` -> id de session : réutilise la plus récente session du contexte (`listConversations`,
+    filtrée côté client sur le contexte de chaque session) sinon `createConversation(contextId(...))` ; l'agent n'est jamais
+    nommé (défaut du type du contexte, agents `G_vanyline_*` du catalogue).
+  `contextChatBackend(kind, data)` -> `ChatBackend` : liste des sessions du contexte (plus récentes d'abord), historique
+    (`HistoryBody` → messages), création (nouvelle session du contexte).
+  `NoProfileError` et `isNoProfileError(err)` : une ouverture refusée parce que le profil par défaut (`default_profile`,
+    `app_settings`) n'existe pas est rendue comme un état explicite « aucun profil de modèle » (jamais une erreur brute).
 
 Must:
-  Ne jamais modifier prompt, outils ou nom d'un agent système ; ne journaliser aucun contenu de message.
-  Cibler uniquement des routes `/api/…` de l'app.
+  Passer par `./lymailleClient.ts` ; ne jamais appeler la sandbox ni lire un jeton.
+  Ne jamais nommer d'agent ni modifier une définition d'agent depuis l'écran.
+  Ne rien journaliser du contenu des messages.
 
 Must not:
-  Appeler la sandbox ; contenir de logique d'interface.
+  Contenir de logique d'interface.
 
-Scenario: conversation_reutilisee_sinon_creee
-  Given une conversation existante pour le contexte, puis aucune
-  When findOrCreateContextConversation est appelé
-  Then aucune création la première fois, `POST /api/conversations` la seconde
+Scenario: contexte de chaque écran
+  Given les quatre types d'écran avec leurs données
+  When `contextId`
+  Then `G_home`, `G_config`, `H_project_web`, `H_sandbox_ana_web-dev`
 
-Scenario: seul_le_modele_change
-  Given l'agent système `config`
-  When setConfigAgentModel est appelé
-  Then la requête `PUT` ne diffère de la ligne d'origine que par `model_profile_id`
+Scenario: session réutilisée sinon ouverte
+  Given une session existante du contexte, puis aucune
+  When `findOrOpenSession`
+  Then aucune création la première fois, `POST` avec `{ context, agent: null }` la seconde
 
-Scenario: aucun_profil_reconnu
-  Given une réponse 422 portant `VNL-LLM-008`
-  When isNoModelProfileError est évalué
-  Then il vaut `true`, et `false` pour un autre 422
+Scenario: aucun profil
+  Given une ouverture refusée parce que le profil par défaut n'existe pas
+  When `findOrOpenSession`
+  Then `NoProfileError`, que `isNoProfileError` reconnaît
+
+Scenario: donnée de contexte invalide
+  Given un écran `sandbox` sans `owner`, puis un nom `Web_Dev`
+  When `contextId`
+  Then une erreur, aucune requête
 
 Tasks:
-  [ ] Tests unitaires du client dédiés (couvert aujourd'hui via `ContextChat.spec.ts`).
+  [ ] Réécriture de `contextChatBackend.ts` et tests (D2) ; retrait de `chatWs.ts`, `chatTransport.ts`, `httpChatBackend.ts` et
+    de leurs tests (D3).
+  [?] Reconnaître l'ouverture refusée faute de profil : le code d'erreur exact que miryad-core/lymaille rend quand le
+    profil par défaut est absent (`HostError` de `default_profile`, marqueur `VNL-APP-SES-111` côté app, erreur de session
+    côté REST) est à relever sur un cluster ; départ : un statut ≥ 400 dont le message nomme un profil.

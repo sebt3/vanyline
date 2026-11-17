@@ -1,0 +1,94 @@
+Spec: Probes — essais de connexion d'un fournisseur et d'un serveur MCP
+
+Platform: Rust/vanyline-app/bin — axum (handlers montés par `./mod.rs`), SeaORM, lymaille 0.3
+
+Purpose:
+  Deux routes d'ADMINISTRATION qui répondent à « quels modèles ce fournisseur sert-il ? » et « quels outils ce serveur MCP
+  expose-t-il ? » (`dsd/app/configuration.md#OI-2`, décidé le 2026-11-17 : action d'administrateur, déclenchée à la saisie ou à la
+  demande, jamais une fonction d'utilisateur ordinaire). Les anciens essais de l'ancien backend (`config/providers/test`,
+  `config/mcpServers/test`) ont disparu avec lui ; miryad-core n'offre rien d'équivalent. Les routes lisent la définition stockée,
+  résolvent les références de secret par l'hôte, interrogent la cible et rendent la liste ; rien n'est persisté.
+
+Owns:
+  ./probes.rs
+
+Can read:
+  ./mod.sdd
+  ../error.sdd
+  ../auth/mod.sdd
+  ../sessions/host.sdd
+  /dsd/app/configuration.md
+
+References:
+  /dsd/app/configuration.md — `OI-2`, `DEC-5`
+  ../sessions/mod.sdd — montage de lymaille (définitions lues par miryad-core)
+
+Exposes:
+  @handler_provider_models — `POST /api/v1/probes/providers/{id}/models` : `pub async fn(@AuthUser, @State<@AppState>, @Path<i32>) ->
+    Result<@Json<@ModelsResponse>, @AppError>` ; @ModelsResponse { models: Vec<String> }.
+  @handler_mcp_tools — `POST /api/v1/probes/mcp-servers/{id}/tools` : même forme ; @ToolsResponse { tools: Vec<@ToolInfo> },
+    @ToolInfo { name, description }.
+
+Accepts:
+  Identifiant de ligne de la ressource lymaille (`lymaille_providers`, `lymaille_mcp_servers`) ; aucun corps.
+
+Returns:
+  200 avec la liste (vide si la cible n'en annonce aucune).
+
+Raises:
+  @AppError::Forbidden (403, `VNL-AUTH-003` hérité) : l'appelant n'est pas administrateur.
+  404 : définition absente, ou d'un niveau que l'appelant ne peut pas lire (aucune distinction, comme miryad-core).
+  502 (`VNL-APP-PRB-001`) : cible injoignable ou réponse invalide, message borné SANS corps de la cible, SANS URL
+    d'authentification, SANS valeur de secret ; 504 (`VNL-APP-PRB-002`) : délai de 10 s dépassé ;
+  422 (`VNL-APP-PRB-003`) : type de fournisseur non pris en charge par l'essai ; (`VNL-APP-PRB-004`) : référence de secret non résolue
+    (le NOM du secret, jamais sa valeur).
+
+Handles:
+  Fournisseur : lecture de la définition (`kind`, `address`, `auth` = nom de secret) ; pour un type compatible OpenAI, requête
+    `GET {address}/models` avec `Authorization: Bearer <secret résolu par l'hôte>` quand `auth` est posé ; la réponse `{"data":[{"id":…}]}`
+    donne les noms. Types non pris en charge : 422 `003`.
+  Serveur MCP : lecture de la définition ; connexion par le connecteur MCP de lymaille (HTTP streamable), en-têtes d'authentification
+    résolus par l'hôte, `list_tools` ; rend nom et description de chaque outil. Un serveur en mode `forward` (jeton de l'utilisateur) est
+    essayé avec le jeton disponible (`forward_token`, `None` aujourd'hui) : sans jeton, 422 `003` explicite.
+  Délai de 10 s par essai ; un essai est borné en taille de réponse (256 Kio).
+  Aucune valeur de secret n'est journalisée ni rendue ; la cible n'est interrogée qu'à la demande de l'administrateur.
+
+Must:
+  Exiger le droit d'administrateur AVANT toute lecture de la définition ou tout appel réseau.
+  Résoudre les secrets uniquement par l'hôte lymaille de l'app (même chemin que les sessions).
+  Ne rien persister (ni liste de modèles, ni liste d'outils).
+
+Must not:
+  Interroger une cible sur la demande d'un non-administrateur ; suivre une redirection vers un autre hôte que celui de la définition ;
+  rendre le corps d'une réponse de la cible.
+
+Scenario: un administrateur liste les modèles d'un fournisseur
+  Given un fournisseur compatible OpenAI simulé qui annonce deux modèles et un administrateur
+  When `POST /api/v1/probes/providers/{id}/models`
+  Then 200 `{"models":["a","b"]}`, le secret est présenté en Bearer à la cible et n'apparaît dans aucune réponse ni journal
+
+Scenario: un utilisateur ordinaire est refusé
+  Given un utilisateur non administrateur
+  When il appelle l'une ou l'autre route
+  Then 403, aucune requête n'est émise vers la cible
+
+Scenario: les outils d'un serveur MCP
+  Given un serveur MCP simulé qui expose deux outils
+  When `POST /api/v1/probes/mcp-servers/{id}/tools`
+  Then 200 avec les deux noms et descriptions
+
+Scenario: cible injoignable ou lente
+  Given une cible fermée, puis une cible qui ne répond pas en 10 s
+  When la route est appelée
+  Then 502 `VNL-APP-PRB-001`, puis 504 `VNL-APP-PRB-002`, sans URL ni corps de la cible
+
+Scenario: secret non résolu
+  Given une définition dont `auth` nomme un secret absent
+  When la route est appelée
+  Then 422 `VNL-APP-PRB-004` nommant le secret, jamais sa valeur
+
+Tasks:
+  [ ] `probes.rs` et ses tests (cibles simulées par axum local) ; montage des deux routes dans `./mod.rs` (amender `./mod.sdd`) ;
+    marqueurs `VNL-APP-PRB-001..004` dans `../error.sdd` si l'app type ces erreurs (sinon `InternalError` à message fixe).
+  [?] Type(s) de fournisseur à prendre en charge au départ (compatible OpenAI seulement ?) et forme exacte de l'authentification du
+    connecteur MCP de lymaille : à relever dans `lymaille` (`modules/mcp_client.rs`, `McpAuth`) à l'écriture.

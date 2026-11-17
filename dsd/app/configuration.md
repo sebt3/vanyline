@@ -209,11 +209,8 @@ Hors périmètre :
 
 ## Open Issues
 
-- **OI-2 - Essais de connexion.** Les écrans actuels testent un fournisseur (liste des modèles) et un serveur MCP (liste des outils) par des
-  routes propres de l'ancien backend, retirées. **TBD :** une route de `app` qui fait cet essai sous les droits de l'utilisateur, ou s'en
-  passer (l'échec se voit à l'usage).
-- **OI-4 - Contextes et types de contexte.** Ces objets n'ont jamais eu d'écran. **TBD :** ce qu'un utilisateur ordinaire en fait (créer un
-  contexte privé, lier un rôle MCP) et ce qui reste réservé à l'administrateur, à partir de `lymaille#DEC-20`.
+- **OI-2 (soldé le 2026-11-17) - Essais de connexion.** Lister les modèles d'un fournisseur et les outils d'un serveur MCP est une action d'ADMINISTRATEUR (saisie ou demande), pas d'utilisateur ordinaire : deux routes d'`app` (`app/src/api/probes.sdd`), sans persistance.
+- **OI-4 (départ pris le 2026-11-17) - Contextes et types de contexte.** Ils sont gérés par l'ADMINISTRATEUR (ressources REST de miryad-core, `lymaille_catalog_contexts`, `lymaille_catalog_context_types` : formulaires génériques réservés aux administrateurs) ; un utilisateur ordinaire ne configure que ses agents, toolsets et fournisseurs privés. Écrans de contextes pour tous : hors périmètre, à rouvrir si un besoin apparaît.
 
 ## Références
 

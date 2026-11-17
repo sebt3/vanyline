@@ -21,31 +21,25 @@ Can read:
   ../frontend.sdd
   ./SettingsView.sdd
   ./dashboards/dashboards.sdd
+  ../api/contextChatBackend.sdd
   ./sandbox/sandbox-overview.sdd
-  ../api/httpChatBackend.ts
-  ../api/chatTransport.ts
-  ../api/httpConfigRepo.ts
-  /app/src/system_agents.sdd
-  /app/src/api/conversations.sdd
 
 Exposes:
-  ContextChat — props : `kind: 'settings' | 'home' | 'project' | 'sandbox'`, `data` (objet de
-    contexte : `{}` pour `settings`/`home`, `{ project_name }` pour `project`, `{ sandbox_name }`
-    pour `sandbox`, tel que `ChatContextInput` de /app/src/api/conversations.sdd). Émet
-    `turn-finished` à la fin de chaque tour de l'agent (l'appelant recharge ses listes). En-tête :
-    (1) `settings` : sélecteur de profil de modèle, mettant à jour le seul `model_profile_id` de
-    l'agent système `config` ; (2) autres contextes : sélecteur d'agent (défaut = agent système du
-    contexte). Corps : `ChatWindow`. Les appels d'outils de l'agent sont affichés dans la
-    conversation (comportement de `ChatWindow`).
+  ContextChat — props : `kind: 'settings' | 'home' | 'project' | 'sandbox'`, `data` (`{}` pour `settings`/`home`, `{ project_name }`
+    pour `project`, `{ owner, sandbox }` pour `sandbox` : l'Owner K8s de l'utilisateur et le nom K8s de la CR de la sandbox,
+    `../api/contextChatBackend.sdd`). Émet `turn-finished` à la fin de chaque tour (l'appelant recharge ses listes). Plus
+    d'en-tête de sélection : l'agent découle du contexte (`app/sessions#DEC-6`, `DEC-7`), le profil de modèle est celui du réglage
+    `default_profile` (administrateur). Corps : `ChatWindow` sur le transport lymaille (`lymailleTransport` de `@vanyline/ui`).
+    Les exécutions de script sont des lignes repliées (`ChatWindow`).
 
 Must:
   Mise en page (2026-10-19) : ce fichier suit les règles de défilement et de densité de
     `../layout.sdd` (la page ne défile jamais, le chat défile en interne et sa saisie reste ancrée,
     contrôles à `var(--ctl-h)` et non à 44px en dur).
-  Ne jamais permettre de modifier prompt, outils ou nom d'un agent système ; seul `model_profile_id`.
+  Ne jamais permettre de choisir ni de modifier un agent depuis l'écran.
   Ne jamais afficher ni stocker un secret ; ne rien journaliser du contenu des messages.
   Réutiliser la conversation existante du même contexte plutôt qu'en créer une à chaque ouverture.
-  Rendre l'état `NoModelProfile` (422 de l'app, aucun profil de modèle) comme un état explicite
+  Rendre l'ouverture refusée faute de profil (`NoProfileError` de `contextChatBackend`) comme un état explicite
     « aucun profil de modèle » avec l'explication, jamais comme une erreur brute ; le chat est alors
     désactivé.
   Rendre les erreurs d'un tour (fournisseur injoignable) comme un message lisible dans le chat sans
@@ -57,29 +51,24 @@ Must not:
   Appeler la sandbox directement.
 
 Scenario: creation_de_la_conversation_du_contexte
-  Given `kind = 'project'`, `data = { project_name: 'demo' }` et aucune conversation de ce contexte
+  Given `kind = 'project'`, `data = { project_name: 'demo' }` et aucune session de ce contexte
   When ContextChat s'affiche
-  Then `POST /api/conversations` est émis avec ce contexte et l'agent système `project` par défaut
+  Then `POST /api/v1/lymaille/conversations` est émis avec `context: "H_project_demo"` et sans agent
 
 Scenario: reutilisation_de_la_conversation
-  Given une conversation existante pour le contexte `project` / `demo`
+  Given une session existante du contexte `H_project_demo`
   When ContextChat s'affiche
-  Then aucune création n'est émise et la conversation existante est chargée
+  Then aucune création n'est émise et l'historique de la session existante est chargé
 
-Scenario: settings_choix_du_modele_seul
-  Given `kind = 'settings'` et deux profils de modèle
-  When l'utilisateur change le modèle
-  Then seul `model_profile_id` de l'agent système `config` est mis à jour et aucun sélecteur d'agent n'est proposé
-
-Scenario: choix_d_un_agent_ordinaire
-  Given `kind = 'sandbox'` et deux agents ordinaires de l'utilisateur
-  When l'utilisateur sélectionne l'un d'eux
-  Then la conversation continue avec cet agent et les agents système ne sont proposés qu'en défaut
+Scenario: aucun_selecteur
+  Given n'importe quel type d'écran
+  When ContextChat s'affiche
+  Then ni sélecteur d'agent ni sélecteur de profil de modèle
 
 Scenario: aucun_profil_de_modele
-  Given une app qui répond `NoModelProfile` (422)
+  Given une ouverture refusée faute de profil par défaut
   When ContextChat s'affiche
-  Then un état explicite « aucun profil de modèle » est montré et la saisie est désactivée
+  Then un état explicite « aucun profil de modèle » (avec l'indication d'en créer un dans la configuration) et la saisie désactivée
 
 Scenario: fin_de_tour_notifie_l_appelant
   Given un tour qui se termine
@@ -102,4 +91,4 @@ Scenario: feuille_plein_ecran_sous_md
   Then il occupe tout l'écran, aucun défilement horizontal
 
 Tasks:
-  [ ] Écrire `./ContextChat.vue` et ses tests (un test par Scenario, taggé par son titre).
+  [ ] Adapter `./ContextChat.vue` et ses tests (un test par Scenario, taggé par son titre) au chat lymaille (D2) ; retirer les imports `httpChatBackend`, `chatTransport`, `httpConfigRepo` (D3).

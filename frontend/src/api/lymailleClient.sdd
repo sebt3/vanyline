@@ -1,0 +1,61 @@
+Spec: lymailleClient — client REST des conversations lymaille
+
+Platform: TypeScript
+
+Purpose:
+  Le client HTTP de la surface de conversation de miryad-core montée par `app` sous `/api/v1/lymaille`
+  (`dsd/app/sessions.md#FR-10`, `DEC-5`) : ouvrir une session sur un contexte, envoyer un message, lire
+  l'historique, annuler, reprendre, fermer, lister. Il porte les types exportés par miryad-core
+  (`@vanyline/protocol` : `CreateBody`, `TextBody`, `SessionBody`, `ResumeBody`, `HistoryBody`, `SessionEvent`) et
+  remplace l'ancien accès au chat (`chatWs.ts`, `chatTransport.ts`, `httpChatBackend.ts`, `contextChatBackend.ts`).
+  Aucune logique d'interface, aucun `fetch` direct hors de `client.ts`.
+
+Owns:
+  ./lymailleClient.ts
+
+Can read:
+  ./client.ts
+  /packages/protocol/src/lymaille.ts
+
+References:
+  /dsd/app/sessions.md — `FR-1`, `FR-5`, `FR-10`, `DEC-5`, `DEC-9`
+  /app/src/sessions/mod.sdd — montage des routes
+
+Exposes:
+  `createConversation(context: string, agent?: string)` -> `SessionBody` : `POST /api/v1/lymaille/conversations`
+    `{ context, agent: agent ?? null }`.
+  `listConversations(filter?: { agent?: string; kind?: 'work' | 'config'; limit?: number })` -> items de session
+    (identifiant, titre, contexte, agent, nature, tours, date) : `GET /api/v1/lymaille/conversations`.
+  `sendMessage(id, text)` : `POST …/{id}/messages` `{ text }` ; `history(id)` -> `HistoryBody` : `GET …/{id}/history` ;
+    `cancel(id)` : `POST …/{id}/cancel` ; `resume(id)` : `POST …/{id}/resume` ; `close(id)` : `DELETE …/{id}`.
+  `eventsUrl(id)` -> `/api/v1/lymaille/conversations/{id}/events` (flux SSE, consommé par le transport
+    `packages/ui/src/chat/lymailleTransport.sdd`).
+  `LymailleError` { status, code, message } : lue du corps d'erreur de miryad-core (`MRD-*`) ; un 404 est « session
+    introuvable », un 422/400 une demande refusée avec son message.
+
+Must:
+  Passer par `client.ts` (session par cookie, en-têtes communs) ; ne jamais lire ni écrire le jeton de l'Owner (le
+    navigateur ne le voit jamais).
+  Ne rien journaliser du contenu des messages.
+  Rendre le message d'erreur de l'API tel quel (jamais une trace interne inventée).
+
+Must not:
+  Appeler la sandbox directement ; contenir de la logique de présentation.
+
+Scenario: ouverture d'une session
+  Given le contexte `G_home` sans agent
+  When `createConversation("G_home")`
+  Then `POST` avec `{ context: "G_home", agent: null }` et la `SessionBody` rendue
+
+Scenario: erreur de l'API
+  Given un 404 puis un 422 portant un code `MRD-*`
+  When une opération échoue
+  Then `LymailleError` avec le statut et le code, message verbatim
+
+Scenario: envoi, annulation, fermeture
+  Given une session
+  When `sendMessage`, `cancel`, `close`
+  Then `POST …/messages`, `POST …/cancel`, `DELETE …` sur le bon identifiant
+
+Tasks:
+  [ ] `lymailleClient.ts` et ses tests (D2).
