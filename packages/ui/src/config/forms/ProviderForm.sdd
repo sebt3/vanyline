@@ -1,0 +1,50 @@
+Spec: ProviderForm — formulaire d'un fournisseur
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_providers` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./ProviderForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  ProviderForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs : `name`, `kind` (liste des types connus, texte libre pour un autre), `address` (URL du point d'accès), `auth` (RÉFÉRENCE de secret,
+  champ de texte lisible, jamais une clé d'API), `level` (`user` | `shared`). Réservé à l'administrateur (`resources.sdd`).
+  Action « Lister les modèles » : appelle `probeProviderModels(id)` (administrateur, `app/src/api/probes.sdd`) et affiche la liste ; un échec
+  (502/504/422) est présenté avec son message, la liste n'est jamais persistée.
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+  Aucun champ de clé d'API (`AC-4`) : un secret absent du déploiement se signale à l'usage, pas par une valeur lue.
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: aucun champ de clé
+  Given le formulaire d'un fournisseur
+  When il s'affiche
+  Then aucun champ ne porte une valeur de secret, `auth` est une référence en clair
+
+Scenario: lister les modèles
+  Given un fournisseur enregistré
+  When l'administrateur clique « Lister les modèles »
+  Then `probeProviderModels` est appelé et la liste affichée ; en cas d'échec, le message de l'erreur
+
+Scenario: création puis modification
+  Given un formulaire vide puis une ligne existante
+  When il enregistre
+  Then `create`, puis `update` avec la ligne complète fusionnée
+
+Tasks:
+  [ ] `ProviderForm.vue` et ses tests (un test par Scenario).

@@ -1,0 +1,51 @@
+Spec: AgentForm — formulaire d'un agent
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_agents / lymaille_catalog_agents` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./AgentForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  AgentForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs de la définition : `id` (nom ; sans préfixe `G_` pour un agent privé, imposé `G_` pour le catalogue), `kind` (`work` | `config` | `sub`),
+  `prompt` (zone de texte), `profile` (liste des profils, vide = profil par défaut du réglage `default_profile`), `sampling`, `modules`,
+  `toolsets` (accordés, parmi les toolsets visibles), `delegable` (agents délégables), `sandbox` (limites), `context_strategy`,
+  `output_schema` (JSON, agents `sub`). La liste porte les deux espaces (`ResourceListScreen`) ; une entrée du catalogue est modifiable
+  par l'administrateur seulement.
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+  Un agent du catalogue modifié ne perd pas son lien `managed_*` côté serveur (les colonnes de gestion ne sont pas éditables).
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: profil vide
+  Given un agent dont `profile` vaut « p »
+  When l'utilisateur le vide
+  Then le patch porte `profile: null` ; l'agent utilisera le profil par défaut
+
+Scenario: toolsets accordés
+  Given deux toolsets visibles et un coché
+  When il enregistre
+  Then `toolsets` porte les noms cochés, vidé il porte `[]`
+
+Scenario: catalogue en lecture seule
+  Given un utilisateur ordinaire ouvrant un agent du catalogue
+  When le formulaire s'affiche
+  Then tous les champs sont en lecture seule et « Dupliquer » est proposé
+
+Tasks:
+  [ ] `AgentForm.vue` et ses tests (un test par Scenario).

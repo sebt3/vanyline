@@ -1,0 +1,45 @@
+Spec: ContextTypeForm — formulaire d'un type de contexte (administrateur)
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_catalog_context_types` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./ContextTypeForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  ContextTypeForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs : `name` (préfixe `G_` imposé), `version`, `schema` (JSON), `roles`, `includes`, `default_agent`, `session_kind` (`work` | `config` | `sub`),
+  plus les colonnes de ligne `allowed_agents` et `script_grants` (`toolsets`, `modules` : ce que les scripts des widgets peuvent appeler,
+  `dsd/app/widgets.md#CON-3`). Réservé à l'administrateur ; les types `G_home`, `G_config`, `G_project`, `G_sandbox` du catalogue de l'app sont modifiables
+  (leurs `script_grants` sont vides par défaut).
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+  Un `script_grants` mal formé est refusé par le serveur (objet à exactement `toolsets` et `modules`) : l'interface valide la forme avant l'envoi.
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: droits de script d'un type d'écran
+  Given le type `G_sandbox` et un toolset accordé
+  When l'administrateur enregistre
+  Then `script_grants` porte `{ toolsets: [le toolset], modules: [] }`
+
+Scenario: forme invalide
+  Given un `script_grants` sans `modules`
+  When il enregistre
+  Then refusé avant l'envoi, message explicite
+
+Tasks:
+  [ ] `ContextTypeForm.vue` et ses tests (un test par Scenario).

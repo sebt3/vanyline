@@ -1,0 +1,44 @@
+Spec: config-forms — règle d'édition et valeurs « vides » des formulaires
+
+Platform: TypeScript/@vanyline/ui
+
+Purpose:
+  Le helper commun des formulaires de configuration (`./forms/*.sdd`) : construit le patch d'une modification en conservant la règle de la
+  version précédente (`config-screens.sdd`, retirée) — un champ optionnel vidé à l'édition est ENVOYÉ explicitement vidé, jamais omis,
+  parce que la mise à jour fusionne la ligne courante (`frontend/src/api/resourceClient.sdd`). La CRÉATION omet les champs vides : le serveur
+  applique ses défauts.
+
+Owns:
+  ./config-forms.ts
+
+Can read:
+  ./resourceRepo.sdd
+
+Exposes:
+  `emptyValueOf(type)` : valeur de « vide » par type de colonne : texte NULLABLE ⇒ `null` ; liste ⇒ `[]` ; objet ⇒ `{}` ; nombre optionnel ⇒
+    `null` ; chaîne non nulle ⇒ `""`.
+  `buildPatch(initial, edited, schema)` -> `ConfigPatch` : seuls les champs modifiés, un champ vidé porté par sa valeur vide ; jamais `undefined`.
+  `buildCreateBody(edited, schema)` -> corps de création : les champs vides sont omis.
+
+Must:
+  Ne jamais produire `undefined` pour un champ vidé (il disparaîtrait à la sérialisation JSON).
+  Garder obligatoire ce que le schéma marque obligatoire : un champ obligatoire vide est omis (le serveur le refusera avec son message).
+
+Scenario: vider un champ texte nullable
+  Given un champ `description` valant « abc » vidé
+  When `buildPatch`
+  Then `description: null` (clé présente)
+
+Scenario: vider une liste et un objet
+  Given `toolsets` vidé et `sampling` vidé
+  When `buildPatch`
+  Then `toolsets: []` et `sampling: null` (objet optionnel) ou `{}` (objet d'options)
+
+Scenario: la création omet les champs vides
+  Given un formulaire de création avec description vide
+  When `buildCreateBody`
+  Then le corps ne contient pas la clé `description`
+
+Tasks:
+  [ ] `config-forms.ts` et ses tests ; les cinq Scenarios de l'ancienne `config-screens.sdd` (agents, outils, modèles) sont repris par les
+    tests des formulaires correspondants.

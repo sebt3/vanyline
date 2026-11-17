@@ -1,0 +1,50 @@
+Spec: ProfileForm — formulaire d'un profil de modèle
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_profiles` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./ProfileForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  ProfileForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs : `name`, `provider` (liste des fournisseurs), `model` (liste issue de « Lister les modèles » du fournisseur quand disponible, texte libre
+  sinon), `context_size`, `max_response`, `tools` (oui/non/défaut), `sampling` (`temperature`, `top_p`, `top_k`), `tokenization_hint`,
+  `concurrency`, `replay` (`none` | `intra_turn` | `all_turns`). Réservé à l'administrateur. Une taille de contexte inconnue est signalée : lymaille
+  refuse d'ouvrir une session sans elle.
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+  Les champs optionnels vidés sont envoyés vidés (`null`).
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: modèle choisi parmi ceux du fournisseur
+  Given un fournisseur dont la liste de modèles a été lue
+  When l'administrateur choisit un modèle
+  Then `model` reçoit ce nom
+
+Scenario: vider la température
+  Given un profil dont `sampling.temperature` vaut 0.7
+  When l'administrateur la vide
+  Then le patch porte `temperature: null` (clé présente)
+
+Scenario: taille de contexte absente
+  Given un profil sans `context_size`
+  When le formulaire s'affiche
+  Then un avertissement indique que les sessions refuseront de s'ouvrir sans elle
+
+Tasks:
+  [ ] `ProfileForm.vue` et ses tests (un test par Scenario).

@@ -1,0 +1,44 @@
+Spec: GlobalSettingsScreen — réglages globaux (administrateur)
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'écran « Global » de `/settings` (`dsd/app/configuration.md#FR-6`) : édite le réglage `default_profile` de `app-settings` — le profil de modèle des
+  agents sans profil explicite (agents du catalogue `G_vanyline_*`, `app/sessions#FR-6`). Réservé aux administrateurs. Remplace l'ancien réglage
+  `default_model` (fournisseur, modèle, options), retiré.
+
+Owns:
+  ./GlobalSettingsScreen.vue
+
+Can read:
+  ../../api/appSettingsClient.sdd
+  ../SettingsView.sdd
+
+Exposes:
+  GlobalSettingsScreen — sans prop ; liste les profils (`listProfileOptions`), lit `getDefaultProfile`, enregistre `saveDefaultProfile({ profile: <nom> })`.
+
+Handles:
+  Aucun profil existant : message orientant vers la création d'un fournisseur puis d'un profil (groupe Administration).
+  Réglage absent : le profil effectif est `default` (nom que l'application attend, `app_settings.sdd`) ; l'écran l'indique.
+  Un 422 `VNL-SET-001`/`002` du serveur est présenté tel quel (clé inconnue, valeur mal formée).
+
+Must:
+  Ne contenir aucun secret ; n'être atteignable que par un administrateur (autorité : le serveur).
+
+Scenario: enregistrer le profil par défaut
+  Given deux profils et aucun réglage
+  When l'administrateur choisit « qwen » et enregistre
+  Then `POST /api/v1/app-settings` avec la clé `default_profile` et la valeur `{ "profile": "qwen" }`
+
+Scenario: mise à jour
+  Given un réglage existant
+  When l'administrateur change de profil
+  Then `PUT /api/v1/app-settings/{id}`
+
+Scenario: aucun profil
+  Given aucun profil de modèle
+  When l'écran s'affiche
+  Then message d'orientation vers Fournisseurs puis Profils
+
+Tasks:
+  [ ] Réécrire `GlobalSettingsScreen.vue` et son test sur `default_profile`.

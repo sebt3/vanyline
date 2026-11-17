@@ -1,0 +1,51 @@
+Spec: ToolsetForm — formulaire d'un toolset
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_toolsets / lymaille_catalog_toolsets` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./ToolsetForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  ToolsetForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs : `name`, `description`, `version`, `source` (éditeur de code CodeMirror en Rhai : l'interface l'affiche et ne l'exécute JAMAIS),
+  `skills` (une entrée par skill : nom, `description`, corps markdown ; ils n'ont pas d'écran propre), `params`, `roles` (rôles MCP),
+  `requirements`, `dependencies`. Source ACTIVE et BROUILLON distincts (`lymaille#DEC-18`) : le formulaire écrit le brouillon ; « Activer » appelle
+  `POST /api/v1/lymaille/toolsets/{name}/activate`, « Abandonner le brouillon » `DELETE …/draft`. Un toolset du catalogue est modifiable
+  par l'administrateur seulement.
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+  Ne jamais exécuter ni évaluer la source du toolset côté interface.
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: éditeur de source
+  Given un toolset avec une source Rhai
+  When le formulaire s'affiche
+  Then la source est dans un éditeur de code, jamais exécutée
+
+Scenario: brouillon puis activation
+  Given une modification de la source
+  When l'utilisateur enregistre puis active
+  Then le brouillon est écrit, puis `POST …/toolsets/{name}/activate` est appelé
+
+Scenario: skills sans écran propre
+  Given un toolset avec deux skills
+  When le formulaire s'affiche
+  Then les deux skills sont éditables dans le formulaire du toolset
+
+Tasks:
+  [ ] `ToolsetForm.vue` et ses tests (un test par Scenario).

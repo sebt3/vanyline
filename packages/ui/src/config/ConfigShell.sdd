@@ -1,0 +1,48 @@
+Spec: ConfigShell — coque de configuration
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  La coque de `/settings` (`dsd/app/configuration.md`, « Réalisation SpecDD ») : navigation par groupes (Compte, Configuration,
+  Administration) et zone d'écran. Elle choisit l'écran d'après `resources.ts` : liste (`ResourceListScreen`) puis formulaire de la ressource,
+  l'écran du compte et l'écran « Global ». Elle ne contient aucune logique de ressource.
+
+Owns:
+  ./ConfigShell.vue
+
+Can read:
+  ./resources.sdd
+  ./ResourceListScreen.sdd
+  ./resourceRepo.sdd
+  /frontend/src/layout.sdd
+
+Exposes:
+  ConfigShell — props `isAdmin`, slots `account` et `global` (fournis par le frontend : `AccountScreen`, `GlobalSettingsScreen`) ; navigation
+    par groupes visibles (`visibleGroups`), un écran à la fois ; sous `md`, la navigation est un menu repliable. `reload()` recharge l'écran
+    ouvert (fin de tour de l'agent de configuration, `FR-7`).
+
+Handles:
+  Sélection : liste d'une ressource ; ouvrir une ligne ou créer affiche le formulaire de la ressource (`resources.ts#form`) ; `saved` et `cancel`
+    reviennent à la liste rechargée. L'état de navigation (écran ouvert) est conservé au rechargement.
+
+Must:
+  N'afficher le groupe Administration qu'à un administrateur.
+  Respecter `layout.sdd` : la page ne défile jamais, seule la zone d'écran défile.
+
+Scenario: groupes visibles
+  Given un utilisateur ordinaire, puis un administrateur
+  When ConfigShell s'affiche
+  Then deux groupes, puis trois
+
+Scenario: ouvrir puis enregistrer
+  Given une liste d'agents
+  When l'utilisateur ouvre une ligne puis enregistre
+  Then retour à la liste rechargée
+
+Scenario: mobile
+  Given une fenêtre de 360 px
+  When ConfigShell s'affiche
+  Then la navigation est un menu repliable, un écran à la fois
+
+Tasks:
+  [ ] `ConfigShell.vue` réécrit sur `resources.ts` (les six anciens écrans sont retirés, D3 de la configuration) et ses tests.

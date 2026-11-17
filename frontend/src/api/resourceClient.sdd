@@ -1,0 +1,81 @@
+Spec: resourceClient — client des ressources REST de miryad-core
+
+Platform: TypeScript
+
+Purpose:
+  Le client générique du CRUD REST de miryad-core monté par `app` sous `/api/v1/<ressource>` (`dsd/app/configuration.md#FR-8`,
+  `CON-1`, `CON-2`) : il remplace `httpConfigRepo` (clés par nom, ancien magasin de configuration). Une ressource se désigne par un
+  identifiant entier ; le nom vit dans la définition. Il garde la règle de mise à jour par fusion de la ligne courante et ajoute le
+  catalogue (`G_…`), l'identité administrateur, les essais de connexion et la duplication vers l'espace privé.
+
+Owns:
+  ./resourceClient.ts
+
+Can read:
+  ./client.ts
+  ./lymailleClient.sdd
+  /app/src/api/probes.sdd
+  /app/src/api/me.sdd
+  /packages/protocol/src/lymaille.ts
+
+References:
+  /dsd/app/configuration.md — `FR-1` à `FR-4`, `FR-8`, `CON-1` à `CON-5`, `AC-3`
+
+Exposes:
+  `ResourceName` : `lymaille_providers`, `lymaille_profiles`, `lymaille_mcp_servers`, `lymaille_agents`, `lymaille_toolsets`,
+    `lymaille_contexts`, `lymaille_catalog_agents`, `lymaille_catalog_toolsets`, `lymaille_catalog_context_types`,
+    `lymaille_catalog_contexts`, `app-settings`.
+  `list(resource, query?)` -> `{ items, total }` : `GET /api/v1/<ressource>` avec les filtres d'égalité et le tri déclarés par la
+    ressource (`?kind=…&sort=…&order=…`, miryad-core 0.4.0) ; la pagination est suivie jusqu'à épuisement si `all: true`.
+  `get(resource, id)` ; `create(resource, body)` ; `remove(resource, id)`.
+  `update(resource, id, patch)` : lit d'abord la ligne courante (`GET`, jamais un cache), envoie `PUT` de `{ ...ligneCourante, ...patch }` ;
+    un champ vidé est transmis vidé (`null`, `[]`, `{}` ou `""` selon son type), jamais omis ; aucun champ n'est fabriqué.
+  `duplicateToPrivate(catalogResource, row)` -> corps de création de la ressource privée équivalente (`lymaille_catalog_agents` →
+    `lymaille_agents`, `…_toolsets` → `…_toolsets`, `…_contexts` → `lymaille_contexts`) : identifiant sans préfixe `G_`, colonnes
+    de gestion (`managed_*`, `id`, dates) retirées ; `lymaille_catalog_context_types` n'a pas d'équivalent privé (refus).
+  `me()` -> `{ isAdmin }` : `GET /api/v1/me`, vrai ssi le groupe `admin` y figure ; toute erreur ⇒ faux.
+  `probeProviderModels(id)` -> `string[]` : `POST /api/v1/probes/providers/{id}/models` ; `probeMcpTools(id)` -> `{ name, description }[]` :
+    `POST /api/v1/probes/mcp-servers/{id}/tools` (administrateur seulement, `app/src/api/probes.sdd`).
+  `ResourceError` { status, code, message } : le code `MRD-*` ou `VNL-*` du corps d'erreur, message verbatim ; `isForbidden(err)` pour le 403 ;
+    `isUnique(err)` pour le 409 (doublon).
+
+Must:
+  Passer par `client.ts` ; ne jamais lire ni écrire une valeur de secret (une référence de secret est une chaîne lisible, `CON-4`).
+  Ne jamais envoyer un corps partiel dans un `PUT`.
+  Présenter un refus du serveur tel quel (403 « droits insuffisants », 404 uniforme, 409 doublon, 422 de hook avec son code).
+
+Must not:
+  Décider des droits (l'autorité est le serveur) ; appeler la sandbox ; contenir de logique d'écran.
+
+Scenario: mise à jour par fusion
+  Given un profil (id 3) et un patch `{ model: "m2" }`
+  When `update("lymaille_profiles", 3, patch)`
+  Then `PUT` du profil COMPLET avec `model: "m2"`, tous les autres champs de la ligne courante inchangés
+
+Scenario: champ vidé envoyé vidé
+  Given un agent dont `definition.profile` vaut « p » et un patch qui le vide
+  When `update`
+  Then le corps porte `profile: null` (clé présente)
+
+Scenario: liste filtrée et triée
+  Given `list("lymaille_catalog_agents", { kind: "work", sort: "agent_id", order: "asc" })`
+  When la requête part
+  Then `GET /api/v1/lymaille_catalog_agents?kind=work&sort=agent_id&order=asc`
+
+Scenario: dupliquer une entrée du catalogue
+  Given une ligne `G_vanyline_home` de `lymaille_catalog_agents`
+  When `duplicateToPrivate`
+  Then un corps pour `lymaille_agents` d'identifiant `vanyline_home` (sans `G_`), sans `id`, `managed_*` ni dates
+
+Scenario: administrateur reconnu
+  Given `GET /api/v1/me` rendant `{ groups: ["admin"] }`, puis `{ groups: [] }`, puis une erreur
+  When `me()`
+  Then `isAdmin` vrai, faux, faux
+
+Scenario: refus du serveur
+  Given un 403 puis un 409 puis un 422 portant `MRD-LYMAILLE-…`
+  When une écriture échoue
+  Then `ResourceError` portant statut et code ; `isForbidden` vrai pour le premier, `isUnique` pour le deuxième
+
+Tasks:
+  [ ] `resourceClient.ts` et ses tests (D2 de la configuration) ; retrait de `httpConfigRepo.ts` (+ spec, sdd) après bascule.

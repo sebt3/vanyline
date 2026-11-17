@@ -158,6 +158,11 @@ Specs, **parallélisables entre elles et avec tout le reste** :
 - [x] **G1 — `app/src/dashboards/{mod,model,registry,defaults,resolve}.sdd`** : `FR-1` à `FR-4`, `FR-11`, `DEC-2`, `DEC-5`.
 - [x] **G2 — Entité et migration** : `db/entities/dashboards.sdd`, `migration/m<date>_create_vanyline_dashboards.sdd`, ressource
   `MiryadResource` en `OwnerOnly` (`DEC-3`). Le montage de la route `resolve` va dans `main.sdd`.
+- [ ] **D1b — Specs web du chat** *(rédigées le 2026-11-17, en attente de relecture)* : `frontend/src/api/{lymailleClient,contextChatBackend}.sdd`,
+  `packages/ui/src/chat/lymailleTransport.sdd`, `frontend/src/components/ContextChat.sdd`. Code (D2) puis retrait (D3) après relecture.
+- [ ] **K1 — Specs web de la configuration** *(rédigées le 2026-11-17, en attente de relecture)* : `frontend/src/api/{resourceClient,appSettingsClient}.sdd`,
+  `packages/ui/src/config/{resourceRepo,resources,ResourceListScreen,config-forms,ConfigShell}.sdd` et `forms/*.sdd`, `frontend/src/components/SettingsView.sdd`,
+  `settings/GlobalSettingsScreen.sdd`, `app/src/api/probes.sdd` (backend, essais de connexion). Dépend de l'export TypeScript de miryad-core (ticket #93).
 - [ ] **G3 — Specs frontend** : moteur de rendu, hôte de widget, un composant par widget standard (`FR-6`, `FR-7`, `FR-8`,
   `FR-10`), route des tableaux complémentaires ; types `dashboard-domain` dans `@vanyline/protocol`.
 

@@ -1,0 +1,44 @@
+Spec: resources — table des ressources et navigation de la configuration
+
+Platform: TypeScript/@vanyline/ui
+
+Purpose:
+  La table unique des onze ressources de configuration (`dsd/app/configuration.md#CON-1`, `FR-1`, `FR-2`) : nom REST, libellé, espace,
+  droit visible, colonnes de la liste, formulaire, et les groupes de navigation de `/settings` (Compte, Configuration, Administration). Les
+  écrans et la coque ne contiennent aucun nom de ressource en dur.
+
+Owns:
+  ./resources.ts
+
+Can read:
+  ./resourceRepo.sdd
+  ./ConfigShell.sdd
+
+Exposes:
+  `RESOURCES` : liste de `{ name, label, group, space, adminOnly, columns, form }` :
+    Configuration (utilisateur) : `lymaille_agents` + `lymaille_catalog_agents` (une liste « Agents », badge d'espace), `lymaille_toolsets` +
+    `lymaille_catalog_toolsets` (« Toolsets »), `lymaille_contexts` + `lymaille_catalog_contexts` (« Contextes » : lecture pour tous,
+    écriture du catalogue réservée à l'administrateur).
+    Administration (`adminOnly`) : `lymaille_providers` (« Fournisseurs »), `lymaille_profiles` (« Profils de modèle »), `lymaille_mcp_servers`
+    (« Serveurs MCP »), `lymaille_catalog_context_types` (« Types de contexte »), `app-settings` (« Global »).
+    Compte : l'écran du compte (hors ressource).
+  `GROUPS` : `account`, `configuration`, `administration` avec leur libellé et leur ordre.
+  `visibleGroups(isAdmin)` : les groupes affichés (`administration` seulement pour un administrateur).
+  `pairOf(name)` : la paire privé/catalogue d'une liste à deux espaces.
+
+Must:
+  Ne masquer que ce que l'interface sait d'avance (groupe `admin`) ; un 403 reste présenté tel quel (`CON-3`).
+  Garder une seule liste par type à deux espaces (`FR-1`, `DEC-3`).
+
+Scenario: groupes selon le rôle
+  Given un utilisateur ordinaire, puis un administrateur
+  When `visibleGroups`
+  Then pas de groupe Administration, puis les trois groupes
+
+Scenario: une liste, deux espaces
+  Given `lymaille_agents`
+  When `pairOf`
+  Then `lymaille_catalog_agents`, et la table n'a qu'une entrée « Agents »
+
+Tasks:
+  [ ] `resources.ts` et ses tests ; retrait de `config-nav.ts`.

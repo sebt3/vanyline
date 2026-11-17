@@ -1,0 +1,65 @@
+Spec: ResourceListScreen — liste générique d'une ressource
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'écran de liste commun à toutes les ressources (`dsd/app/configuration.md#FR-1`, `FR-2`, `DEC-3`) : lignes (pastille d'état, libellé,
+  badge d'espace *Privé* / *Catalogue*), recherche, création, ouverture du formulaire de la ressource, suppression, « Dupliquer vers mon
+  espace » pour une entrée du catalogue. Il lit `resources.ts` et le dépôt injecté ; il ne connaît aucun formulaire.
+
+Owns:
+  ./ResourceListScreen.vue
+
+Can read:
+  ./resources.sdd
+  ./resourceRepo.sdd
+  /frontend/src/layout.sdd
+
+Exposes:
+  ResourceListScreen — prop `resource` (une entrée de `RESOURCES`) ; émet `open(row)` et `created`. Recharge sa liste à la demande
+    (`reload()` exposé, appelé en fin de tour de l'agent de configuration, `FR-7`).
+
+Handles:
+  Liste d'une paire privé/catalogue : deux lectures fusionnées, triées par nom, chaque ligne portant son espace. Une ligne du catalogue est
+    en lecture seule pour un non-administrateur (boutons Modifier/Supprimer absents, « Dupliquer » proposé) ; l'administrateur peut la
+    modifier. Les actions d'écriture d'une ressource d'administrateur n'existent que pour l'administrateur (`isAdmin`).
+  Un 403 du serveur s'affiche « droits insuffisants » (jamais une panne) ; un 409 « existe déjà » ; une erreur de hook avec son code.
+  États : chargement (squelette), vide (message et bouton Créer), erreur (message et Réessayer).
+  Responsive : sous `md`, les lignes passent en pile, la page ne défile jamais (`layout.sdd`).
+
+Must:
+  Ne jamais afficher de secret (une référence de secret est une chaîne lisible, pas un secret).
+  Passer exclusivement par `useResourceRepo()`.
+
+Scenario: badge d'espace
+  Given des agents privés et du catalogue
+  When la liste s'affiche
+  Then chaque ligne porte *Privé* ou *Catalogue*
+
+Scenario: catalogue en lecture seule
+  Given un utilisateur ordinaire et une ligne du catalogue
+  When la liste s'affiche
+  Then ni Modifier ni Supprimer, « Dupliquer vers mon espace » proposé ; pour un administrateur, Modifier proposé
+
+Scenario: dupliquer
+  Given une entrée du catalogue
+  When l'utilisateur duplique
+  Then `create` de la ressource privée avec le corps de `duplicateToPrivate` (nom sans `G_`), la liste est rechargée
+
+Scenario: droits insuffisants
+  Given un 403 à la suppression
+  When l'utilisateur supprime
+  Then « droits insuffisants » affiché, la liste inchangée
+
+Scenario: état vide et erreur
+  Given aucune ligne, puis une erreur réseau
+  When la liste s'affiche
+  Then le message vide avec Créer, puis le message d'erreur avec Réessayer
+
+Scenario: mobile
+  Given une fenêtre de 360 px
+  When la liste s'affiche
+  Then aucun défilement horizontal ni de la page
+
+Tasks:
+  [ ] `ResourceListScreen.vue` et ses tests (un test par Scenario).

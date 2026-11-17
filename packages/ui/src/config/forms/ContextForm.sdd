@@ -1,0 +1,44 @@
+Spec: ContextForm — formulaire d'un contexte
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_contexts / lymaille_catalog_contexts` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./ContextForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  ContextForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs : `name`, `level` (`user` | `shared`), `parameters` (JSON par clé, ne contiennent jamais de secret), `roles` (rôle → serveur MCP),
+  `overrides`, référence du type de contexte. Écriture du catalogue réservée à l'administrateur ; un utilisateur ordinaire lit les contextes
+  du catalogue (`resources.sdd`).
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+  Une valeur ressemblant à un secret dans `parameters` est refusée par le serveur : l'interface présente ce refus.
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: contexte privé
+  Given un utilisateur ordinaire
+  When il crée un contexte privé
+  Then `create` de `lymaille_contexts`
+
+Scenario: catalogue refusé
+  Given un utilisateur ordinaire qui tente d'écrire le catalogue
+  When le serveur répond 403
+  Then « droits insuffisants »
+
+Tasks:
+  [ ] `ContextForm.vue` et ses tests (un test par Scenario).

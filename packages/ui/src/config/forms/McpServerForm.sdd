@@ -1,0 +1,48 @@
+Spec: McpServerForm — formulaire d'un serveur MCP
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le formulaire de la ressource `lymaille_mcp_servers` (`dsd/app/configuration.md#FR-3`, `FR-4`) : édite la définition de lymaille correspondante, sans
+  réimplémenter ses règles (elles sont celles des hooks de miryad-core, présentées telles quelles). Création et modification passent par
+  `useResourceRepo()` ; la mise à jour envoie la ligne COMPLÈTE fusionnée, un champ vidé étant transmis vidé (`./../config-forms.sdd`).
+
+Owns:
+  ./McpServerForm.vue
+
+Can read:
+  ../resourceRepo.sdd
+  ../resources.sdd
+  ../config-forms.sdd
+
+Exposes:
+  McpServerForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
+
+Handles:
+  Champs : `name`, `url`, `request_timeout_secs`, `connect_timeout_secs`, `auth_mode` (liste des modes de miryad-core, dont `forward`),
+  `auth_ref` (RÉFÉRENCE de secret), `allowed_groups` (liste). Réservé à l'administrateur. Action « Lister les outils » : `probeMcpTools(id)`,
+  noms et descriptions affichés, jamais persistés ; un mode `forward` sans jeton disponible est signalé (422 de l'essai).
+Must:
+  Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
+  Présenter un refus du serveur (403, 409, 422 avec son code) sans le deviner.
+
+Must not:
+  Contourner le dépôt injecté (aucun `fetch`).
+
+Scenario: lister les outils
+  Given un serveur MCP enregistré
+  When l'administrateur clique « Lister les outils »
+  Then `probeMcpTools` est appelé et les outils listés avec leur description
+
+Scenario: mode forward
+  Given `auth_mode = forward`
+  When l'essai répond 422
+  Then le message explique qu'aucun jeton n'est disponible hors session
+
+Scenario: groupes autorisés
+  Given deux groupes saisis
+  When il enregistre
+  Then `allowed_groups` porte les deux, vidé il porte `[]`
+
+Tasks:
+  [ ] `McpServerForm.vue` et ses tests (un test par Scenario).

@@ -103,7 +103,7 @@ Hors périmètre :
   toolsets accordés, agents délégables), toolset (source Rhai, paramètres, rôles MCP, skills), type de contexte (nature, agent par défaut,
   agents autorisés, `script_grants`), contexte. La mise à jour envoie une ligne **complète** fusionnée avec la ligne courante ; un champ
   vidé est envoyé vidé, jamais omis.
-    - **Source:** `CON-5` ; `packages/ui/src/config/config-screens.sdd` (règle des champs vidés)
+    - **Source:** `CON-5` ; `packages/ui/src/config/config-forms.sdd` (règle des champs vidés, reprise de l'ancienne `config-screens.sdd`)
     - **Verified by:** `AC-3`
 
 - **FR-4 - MUST:** L'écran d'un fournisseur ne saisit et n'affiche jamais de valeur de secret : il saisit une **référence de secret**
@@ -130,7 +130,7 @@ Hors périmètre :
 
 - **FR-8 - MUST:** Le client de ressources du frontend remplace `httpConfigRepo` : clés entières, cache nom ↔ identifiant par type, mise à
   jour par fusion de la ligne courante, erreurs de hook présentées avec leur code `MRD-*`.
-    - **Source:** `frontend/src/api/httpConfigRepo.sdd` (règle de fusion conservée)
+    - **Source:** `frontend/src/api/resourceClient.sdd` (règle de fusion de l'ancienne `httpConfigRepo.sdd`, conservée)
     - **Verified by:** `AC-3`
 
 - **FR-9 - MUST:** Les écrans sont responsives (`app#CON-3`) et utilisables à 360 px ; ils suivent les règles de défilement et de densité du
@@ -171,8 +171,9 @@ Hors périmètre :
     - **Source:** miryad-core `lymaille#DEC-16`
 
 - **DEC-5 - On s'arrime au tooling de miryad-core ; les types des définitions viennent de son export TypeScript**
-    - **Decision:** l'application produit l'IR de ses ressources (`resource_ir`, fichier `ir.json` par un binaire de `app`) ; les écrans de
-      liste et les types des colonnes plates en sont dérivés. Les formes des colonnes de définition (`AgentDefinition`, `ModelProfile`,
+    - **Decision:** les listes et formulaires sont écrits à la main sur Nuxt UI, pilotés par une table unique des ressources
+      (`packages/ui/src/config/resources.sdd`) ; PAS de binaire d'IR dans cette phase (décidé le 2026-11-17 : une table de onze entrées ne justifie pas un
+      générateur). Les formes des colonnes de définition (`AgentDefinition`, `ModelProfile`,
       `Toolset`, fournisseur) et les lignes des ressources viennent de l'export ts-rs de miryad-core (`export_typescript`, miryad-core 0.4.0,
       #72), appelé par un test de l'application qui écrit `packages/protocol/src/generated/lymaille/` (`app/sessions/events.sdd`) ; la CI
       vérifie la fraîcheur. Aucun miroir Rust n'est écrit par vanyline.
@@ -185,12 +186,11 @@ Hors périmètre :
 
 ## Réalisation SpecDD
 
-- `app/src/` : binaire de production de l'IR (`ir`) listant les ressources montées ; amendement de `main.sdd`.
 - `app/src/sessions/events.rs` : le test d'export de `export_typescript` vers `packages/protocol/src/generated/lymaille/` (remplace le
   `config-domain.ts` de l'ancien modèle).
 - `packages/ui/src/config/` : un écran par ressource et la coque `ConfigShell` (les écrans retirés par D3 sont remplacés) ; spec par
   composant.
-- `frontend/src/api/` : le client de ressources qui remplace `httpConfigRepo.ts` ; `SettingsView` amendée.
+- `frontend/src/api/resourceClient.sdd` (client de ressources, remplace `httpConfigRepo.ts`) et `appSettingsClient.sdd` (réglage `default_profile`) ; `packages/ui/src/config/` : `resourceRepo`, `resources`, `ResourceListScreen`, `config-forms`, `ConfigShell` et sept formulaires (`forms/`) ; `SettingsView` et `settings/GlobalSettingsScreen` amendés ; `app/src/api/probes.sdd` (essais de connexion, administrateur).
 - Le tableau des groupes de navigation de `/settings` : Compte, Configuration (utilisateur), Administration (administrateur).
 
 ## Acceptation et vérification
@@ -219,4 +219,4 @@ Hors périmètre :
 - `dsd/app/widgets.md` : `OI-3` (`script_grants` des types de contexte).
 - miryad-core 0.3.1 : `dsd/miryad-core/lymaille.md` (`DEC-7`, `DEC-9`, `DEC-14`, `DEC-16` à `DEC-20`), `dsd/miryad-core/frontend.md` (IR).
 - Dépôt `miryad` (template) : `scaffold/` et `docs/frontend.md`.
-- `packages/ui/src/config/`, `frontend/src/components/SettingsView.sdd`, `frontend/src/api/httpConfigRepo.sdd`.
+- `packages/ui/src/config/`, `frontend/src/components/SettingsView.sdd`, `frontend/src/api/resourceClient.sdd`.
