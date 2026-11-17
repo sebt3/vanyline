@@ -1,0 +1,66 @@
+Spec: DashboardRenderer — moteur de rendu d'un tableau
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le composant unique qui rend la définition résolue d'un tableau (`dsd/app/dashboards.md#FR-1`, `FR-4`, `FR-8`, `FR-9`, `DEC-1`) : place chaque
+  widget sur la grille de 12 colonnes (ou en pile sous 768 px) et le monte dans un cadre qui isole ses erreurs. Il remplace
+  `HomeDashboard.vue`, `ProjectDashboard.vue` et le corps de `SandboxOverview.vue` (retirés en G7). Il ne contient aucune donnée.
+
+Owns:
+  ./DashboardRenderer.vue
+  ./WidgetFrame.vue
+
+Can read:
+  ./widgetRegistry.sdd
+  ./useDashboardData.sdd
+  /frontend/src/layout.sdd
+
+Exposes:
+  DashboardRenderer — props : `dashboard` (`DashboardView`), `context` (`{ project?, sandbox? }` fourni par l'écran). Place les widgets par
+    `x`, `y`, `w`, `h` sur 12 colonnes à partir de 768 px ; sous 768 px, une colonne dans l'ordre `y` puis `x`. Fournit à chaque widget son
+    `config`, son identifiant et le contexte.
+  WidgetFrame — cadre d'un widget : en-tête (titre éventuel du `config`), zone de contenu qui défile, et frontière d'erreur : une exception
+    d'un widget montre un emplacement d'erreur lisible dans CE cadre sans empêcher les autres.
+
+Handles:
+  Type inconnu du registre (définition plus récente que l'application) ou contexte manquant : emplacement d'erreur « widget non pris en
+    charge : <type> », les autres widgets se rendent (`FR-4`).
+  Aucune donnée n'est lue ici : les widgets prennent leurs données de `useDashboardData` (partagé, `FR-10`).
+  Un tableau sans widget : message d'état vide explicite.
+
+Must:
+  La page ne défile jamais ; le défilement est dans les widgets (`layout.sdd`, `FR-8`).
+  N'interpréter aucune valeur de `config` comme du HTML ou du code (`CON-1`).
+  Être utilisable à 360 px sans défilement horizontal.
+
+Must not:
+  Interroger l'API ; lire un secret ; exécuter un script.
+
+Scenario: placement sur la grille
+  Given trois widgets aux coordonnées `x`, `y`, `w`, `h`
+  When le rendu s'affiche à 1200 px
+  Then chaque widget occupe sa place sur 12 colonnes
+
+Scenario: pile sous 768 px
+  Given les mêmes widgets à 360 px
+  When le rendu s'affiche
+  Then une colonne, dans l'ordre `y` puis `x`, sans défilement horizontal
+
+Scenario: type inconnu
+  Given un widget de type « hologramme » et un widget `markdown`
+  When le rendu s'affiche
+  Then un emplacement d'erreur pour le premier, le second rendu normalement
+
+Scenario: erreur d'un widget
+  Given un widget dont le composant lève une exception
+  When le rendu s'affiche
+  Then l'erreur est confinée à son cadre
+
+Scenario: tableau vide
+  Given un tableau sans widget
+  When le rendu s'affiche
+  Then un message d'état vide
+
+Tasks:
+  [ ] `DashboardRenderer.vue`, `WidgetFrame.vue` et leurs tests (G6).

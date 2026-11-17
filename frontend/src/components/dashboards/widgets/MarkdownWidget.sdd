@@ -1,0 +1,41 @@
+Spec: MarkdownWidget — widget `markdown`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `markdown` (`dsd/app/dashboards.md#FR-6`, « Sécurité ») : rend le texte de `config.text` en markdown, SANS HTML brut ; contenu fourni directement (pas de script).
+
+Owns:
+  ./MarkdownWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  MarkdownWidget — `config` `{ text }`.
+
+Handles:
+  Rendu markdown avec HTML brut désactivé (le balisage est échappé, jamais interprété) ; liens ouverts dans un nouvel onglet avec `rel="noopener noreferrer"` ; aucune image distante n'est chargée sans que la définition le prévoie (`[?]`).
+
+Must:
+  Ne jamais rendre de HTML brut, de `script` ni d'URL de feuille de style.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: markdown simple
+  Given `text = "# Titre\n- a\n- b"`
+  When le widget s'affiche
+  Then un titre et une liste
+
+Scenario: HTML brut neutralisé
+  Given `text` contenant `<script>alert(1)</script>`
+  When le widget s'affiche
+  Then le texte est échappé, aucun script n'existe dans le DOM
+
+Tasks:
+  [ ] `MarkdownWidget.vue` et ses tests (un test par Scenario) — G6.

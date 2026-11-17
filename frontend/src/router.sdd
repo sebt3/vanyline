@@ -1,0 +1,36 @@
+Spec: router — routes de l'application
+
+Platform: TypeScript/Vue Router
+
+Purpose:
+  Les routes du frontend (`frontend/src/frontend.sdd`) : les écrans « tableau de bord » passent tous par `DashboardScreen` (`dsd/app/dashboards.md#DEC-7`), plus les écrans hors tableau (IDE, diff, détail d'un run, paramètres).
+  Fichier existant (`router.ts`), spec rédigée à l'occasion de G7 : seules les routes de tableaux sont contractées ici ; les autres routes gardent leur comportement actuel.
+
+Owns:
+  ./router.ts
+
+Can read:
+  ./components/dashboards/DashboardScreen.sdd
+  ./frontend.sdd
+
+Exposes:
+  `/` (nom `home`) → `DashboardScreen` `scope = home` ; `/p/:projectName` (nom `project`) → `scope = project` ; `/p/:projectName/s/:sandboxName/overview` (nom `sandbox-overview`) → `scope = sandbox` ;
+    `/p/:projectName/d/:dashboardId` (nom `dashboard`) → `scope = complementary` ; inchangées : `/p/:projectName/s/:sandboxName` (IDE), `/p/:projectName/runs/:runId` (détail d'un run), `/settings`.
+  `:sandboxName` est le nom K8s de la CR de la sandbox ; `:dashboardId` un entier.
+
+Must:
+  Garder les noms de route existants (`home`, `project`, `sandbox-overview`) : les liens et les tests les utilisent.
+  Refuser un `:dashboardId` non entier (404).
+
+Scenario: routes des écrans
+  Given les quatre routes de tableau
+  When elles sont résolues
+  Then chacune monte `DashboardScreen` avec le bon `scope` et les bons paramètres
+
+Scenario: identifiant invalide
+  Given `/p/demo/d/abc`
+  When la route est résolue
+  Then une page introuvable
+
+Tasks:
+  [ ] `router.ts` : routes ci-dessus (G7).

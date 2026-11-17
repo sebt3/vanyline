@@ -1,0 +1,48 @@
+Spec: ProjectsWidget — widget `projects`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `projects` (`dsd/app/dashboards.md#FR-6`, `FR-7`) : les projets de l'utilisateur en CARTES (nom, URL du dépôt en police mono, état de clonage, nombre de
+  sandboxes par phase), création d'un projet. Reprend `HomeDashboard.vue`.
+
+Owns:
+  ./ProjectsWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  ProjectsWidget — `config` `{}` ; émet `open(project)` (navigation vers l'écran du projet) et `created`.
+
+Handles:
+  Un projet en cours de clonage montre l'étape en cours ; la suppression passe par un menu de la carte. Création : formulaire (nom, dépôt) ;
+  après création réussie, le flux d'états est relancé (`reconnectNow()`). État vide explicite. Les états utilisent `--ok`/`--warn`/`--err` avec un libellé texte.
+
+Must:
+  Ne jamais afficher un état par la couleur seule.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: projets en cartes
+  Given trois projets dont un en cours de clonage
+  When le widget s'affiche
+  Then trois cartes (aucun élément `table`), l'état de clonage visible sur la concernée
+
+Scenario: création relance le flux
+  Given un formulaire de création valide
+  When la création réussit
+  Then `reconnectNow()` est appelé une fois
+
+Scenario: état vide
+  Given aucun projet
+  When le widget s'affiche
+  Then un message d'état vide et le bouton de création
+
+Tasks:
+  [ ] `ProjectsWidget.vue` et ses tests (un test par Scenario) — G6.

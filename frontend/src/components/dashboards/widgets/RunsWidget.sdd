@@ -1,0 +1,48 @@
+Spec: RunsWidget — widget `runs`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `runs` (`dsd/app/dashboards.md#FR-6`, `FR-10`) : les runs des 14 derniers jours, 50 au plus, avec leur statut ; un run mène à `/p/:projectName/runs/:runId`. Sur un écran de
+  sandbox, uniquement ceux de CETTE sandbox. Reprend la section runs de `ProjectDashboard.vue` et `SandboxOverview.vue`.
+
+Owns:
+  ./RunsWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  RunsWidget — `config` `{}` ; exige un projet.
+
+Handles:
+  Statut tel que rendu par l'API (jamais calculé côté client), du plus récent au plus ancien ; interrogation toutes les 10 s tant qu'un run est actif (`useDashboardData`).
+  État vide « aucun run » ; 503 du moteur : message dédié.
+
+Must:
+  Ne jamais calculer un statut de run côté client.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: runs récents
+  Given trois runs des deux dernières semaines
+  When le widget s'affiche
+  Then trois runs avec statut, du plus récent au plus ancien
+
+Scenario: runs d'une sandbox
+  Given l'écran d'une sandbox et des runs de deux sandboxes
+  When le widget s'affiche
+  Then seuls les runs de cette sandbox
+
+Scenario: état vide
+  Given aucun run
+  When le widget s'affiche
+  Then « aucun run »
+
+Tasks:
+  [ ] `RunsWidget.vue` et ses tests (un test par Scenario) — G6.

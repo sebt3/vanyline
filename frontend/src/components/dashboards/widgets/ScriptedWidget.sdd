@@ -1,0 +1,67 @@
+Spec: ScriptedWidget — hôte de widget scripté à trois états
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'hôte du widget `scripted` (`dsd/app/widgets.md#FR-2`, `FR-3`, `FR-6`, `FR-10`) : le script vit dans la `config` de la définition, s'exécute CÔTÉ SERVEUR (`app/src/widgets/run.sdd`), et ce
+  composant n'affiche que le résultat — un widget graphique (`bar` ou `pie`) rendu par `ChartWidget`. Trois états visibles : prêt, en cours, échec.
+
+Owns:
+  ./ScriptedWidget.vue
+  ../../../api/widgetsClient.ts
+
+Can read:
+  ./ChartWidget.sdd
+  ../useDashboardData.sdd
+  /app/src/widgets/run.sdd
+  /app/src/widgets/model.sdd
+  /packages/protocol/src/generated/widget-domain.ts
+
+Exposes:
+  ScriptedWidget — `config` (dont `script` : jamais lu ni envoyé par ce composant, `ttl_secs?`) ; props de l'écran : l'identifiant du tableau (`dashboard`), l'identifiant du widget, et pour un écran de
+    sandbox le nom K8s de la sandbox (`sandbox`).
+  widgetsClient — `runWidget({ dashboard, widget, refresh?, sandbox? })` : `POST /api/widgets/run` (`RunRequest` de `widget-domain`), rend `RunResponse` (`ready` | `failed`) ; annulation par `AbortSignal`.
+
+Handles:
+  États : **prêt** (le graphique, l'ancienneté `computed_at`, la durée du dernier calcul, un bouton « Actualiser » qui envoie `refresh: true`) ; **en cours** (indicateur de travail et
+    bouton « Interrompre ») ; **échec** (message de l'erreur structurée `VNL-APP-WDG-NNN` de la réponse, bouton « Réessayer »). Interrompre annule la requête (`AbortSignal`) : aucun résultat partiel
+    ni état « prêt » n'apparaît, le serveur annule l'exécution à l'abandon du dernier demandeur.
+  Réponse `ready` : la sortie (`type`, `config`) est rendue par `ChartWidget` ; une sortie dont le type n'est pas `bar`/`pie` est un échec d'affichage, pas un rendu libre.
+  Réponse `failed` de statut 200 (script en échec, plafond atteint, droits refusés `008`, sortie hors contrat `007`) : état échec ; 404 `VNL-APP-WDG-001` : « widget introuvable » ; 422 `VNL-APP-WDG-002` : « contexte
+    d'écran incomplet » (écran de sandbox sans sandbox).
+  Aucun chargement automatique répété : un résultat caché côté serveur est rendu `cached`; l'actualisation est un geste de l'utilisateur.
+
+Must:
+  Ne jamais lire, afficher ni envoyer le texte du script (le serveur le relit dans la définition de l'utilisateur).
+  N'afficher aucun jeton ni URL ; les messages d'erreur sont ceux, fixes, du serveur.
+
+Must not:
+  Exécuter quoi que ce soit côté navigateur ; accepter un type de sortie hors `bar`/`pie`.
+
+Scenario: prêt puis actualiser
+  Given une réponse `ready` avec un diagramme en barres, `cached` vrai
+  When le widget s'affiche, puis l'utilisateur clique « Actualiser »
+  Then le graphique et l'ancienneté, puis une requête avec `refresh: true`
+
+Scenario: en cours puis interrompre
+  Given une exécution lente
+  When l'utilisateur clique « Interrompre »
+  Then la requête est annulée, aucun résultat partiel, retour à l'état précédent
+
+Scenario: échec relançable
+  Given une réponse `failed` `VNL-APP-WDG-004` (plafond de durée)
+  When le widget s'affiche
+  Then le message de l'erreur et « Réessayer »
+
+Scenario: le script n'est jamais envoyé
+  Given une `config` portant un champ `script`
+  When la requête part
+  Then le corps ne contient que `dashboard`, `widget`, `refresh?`, `sandbox?`
+
+Scenario: sortie hors contrat
+  Given une réponse `ready` dont le type est `markdown`
+  When le widget s'affiche
+  Then un état d'échec d'affichage
+
+Tasks:
+  [ ] `ScriptedWidget.vue`, `widgetsClient.ts` et leurs tests (G6) ; types `widget-domain` déjà générés (`packages/protocol/src/generated/widget-domain.ts`).

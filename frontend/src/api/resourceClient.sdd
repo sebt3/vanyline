@@ -24,7 +24,7 @@ References:
 Exposes:
   `ResourceName` : `lymaille_providers`, `lymaille_profiles`, `lymaille_mcp_servers`, `lymaille_agents`, `lymaille_toolsets`,
     `lymaille_contexts`, `lymaille_catalog_agents`, `lymaille_catalog_toolsets`, `lymaille_catalog_context_types`,
-    `lymaille_catalog_contexts`, `app-settings`.
+    `lymaille_catalog_contexts`, `app-settings`, `dashboards` (tableaux de bord, `dsd/app/dashboards.md#DEC-3` : lecture et écriture `OwnerOnly`, filtres `scope`, `kind`, `project_id`).
   `list(resource, query?)` -> `{ items, total }` : `GET /api/v1/<ressource>` avec les filtres d'égalité et le tri déclarés par la
     ressource (`?kind=…&sort=…&order=…`, miryad-core 0.4.0) ; la pagination est suivie jusqu'à épuisement si `all: true`.
   `get(resource, id)` ; `create(resource, body)` ; `remove(resource, id)`.

@@ -1,0 +1,49 @@
+Spec: CodeHealthWidget — widget `code-health`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `code-health` (`dsd/app/dashboards.md#FR-6`) : la santé du code d'une sandbox — statut global, fraîcheur, une ligne par vérification, couverture, issues par sévérité, langages
+  non vérifiés, « recalculer ». Reprend la carte Santé de `SandboxOverview.vue` (`../../sandbox/sandbox-overview.sdd`). Données : le relais de l'app (`GET /api/sandboxes/{name}/code-health`).
+
+Owns:
+  ./CodeHealthWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  CodeHealthWidget — `config` `{}` ; exige une sandbox.
+
+Handles:
+  Fraîcheur visible : un rapport `stale` ou `computing` n'est jamais présenté comme à jour. Langages non vérifiés et vérifications `errored` en avertissements (jamais un vert qui
+  masque une mesure manquante). Phrase de synthèse (« N vérification(s) à corriger » ou « Tout est vert »), vignettes par vérification, issues repliables, chemins tronqués
+  au milieu. « Recalculer » : `POST …/code-health/refresh`.
+
+Must:
+  Ne jamais interpréter le rapport : statut et pourcentages viennent de l'API.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: santé complète
+  Given un rapport `passed` avec couverture 82 % et trois vérifications
+  When le widget s'affiche
+  Then statut `passed`, 82 %, trois lignes, heure du calcul
+
+Scenario: rapport périmé
+  Given un rapport `stale`
+  When le widget s'affiche
+  Then il est signalé comme périmé, jamais comme à jour
+
+Scenario: vérification en erreur
+  Given une vérification `errored` et un langage non vérifié
+  When le widget s'affiche
+  Then deux avertissements, aucun vert trompeur
+
+Tasks:
+  [ ] `CodeHealthWidget.vue` et ses tests (un test par Scenario) — G6.

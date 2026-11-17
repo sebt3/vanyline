@@ -163,6 +163,9 @@ Specs, **parallélisables entre elles et avec tout le reste** :
 - [ ] **K1 — Specs web de la configuration** *(rédigées le 2026-11-17, en attente de relecture)* : `frontend/src/api/{resourceClient,appSettingsClient}.sdd`,
   `packages/ui/src/config/{resourceRepo,resources,ResourceListScreen,config-forms,ConfigShell}.sdd` et `forms/*.sdd`, `frontend/src/components/SettingsView.sdd`,
   `settings/GlobalSettingsScreen.sdd`, `app/src/api/probes.sdd` (backend, essais de connexion). Dépend de l'export TypeScript de miryad-core (ticket #93).
+- [ ] **G3b — Specs web des tableaux de bord** *(rédigées le 2026-11-17, en attente de relecture)* : `frontend/src/api/dashboardClient.sdd`, `frontend/src/router.sdd`,
+  `frontend/src/components/dashboards/{DashboardScreen,DashboardRenderer,DashboardEditor,widgetRegistry,useDashboardData}.sdd` et `widgets/*.sdd` (onze widgets, `ScriptedWidget` compris).
+  Code : G6 (moteur et widgets), G7 (écrans par défaut, routes, retrait de `HomeDashboard`, `ProjectDashboard`, `SandboxOverview`). Nouvelles dépendances à valider : `echarts`, `mermaid`, un rendu markdown sans HTML brut.
 - [ ] **G3 — Specs frontend** : moteur de rendu, hôte de widget, un composant par widget standard (`FR-6`, `FR-7`, `FR-8`,
   `FR-10`), route des tableaux complémentaires ; types `dashboard-domain` dans `@vanyline/protocol`.
 

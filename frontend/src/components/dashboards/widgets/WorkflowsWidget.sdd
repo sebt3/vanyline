@@ -1,0 +1,53 @@
+Spec: WorkflowsWidget — widget `workflows`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `workflows` (`dsd/app/dashboards.md#FR-6`, `FR-7`) : les workflows du projet (portée projet et sandbox), création, édition, suppression, lancement. Réutilise
+  `WorkflowList`, `LaunchDialog` et `WorkflowEditor` (`../../workflows/workflows.sdd`).
+
+Owns:
+  ./WorkflowsWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  WorkflowsWidget — `config` `{}` ; exige un projet (et, sur un écran de sandbox, filtre sur les workflows de portée sandbox).
+
+Handles:
+  Lancement d'un workflow de sandbox : seules les sandboxes `Running` du projet sont proposées, l'action est désactivée avec explication sans sandbox `Running` ;
+  un workflow de portée projet ne demande aucune sandbox. 503 du moteur : « Moteur de workflow indisponible » (couvre « non configuré » et « injoignable »), le reste du tableau fonctionne.
+
+Must:
+  Ne jamais afficher le contenu d'un script de workflow dans la liste.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: liste avec portée
+  Given deux workflows (portée projet et sandbox)
+  When le widget s'affiche
+  Then deux entrées avec leur portée
+
+Scenario: lancement d'un workflow de sandbox
+  Given un workflow de portée sandbox et deux sandboxes dont une `Running`
+  When l'utilisateur le lance
+  Then seule la sandbox `Running` est proposée, puis la requête de lancement est émise
+
+Scenario: aucune sandbox démarrée
+  Given un workflow de sandbox et aucune sandbox `Running`
+  When l'utilisateur ouvre le lancement
+  Then l'action est désactivée avec une explication
+
+Scenario: moteur indisponible
+  Given une API qui répond 503
+  When le widget s'affiche
+  Then le message « Moteur de workflow indisponible », sans erreur brute
+
+Tasks:
+  [ ] `WorkflowsWidget.vue` et ses tests (un test par Scenario) — G6.

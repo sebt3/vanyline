@@ -1,0 +1,45 @@
+Spec: DashboardEditor — édition textuelle d'un tableau
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'éditeur de la première version (`dsd/app/dashboards.md#DEC-6`) : édite la définition d'un tableau en TEXTE — titre et JSON des widgets dans un éditeur de code (CodeMirror, JSON) — puis l'envoie à l'API
+  qui la valide (`FR-3`). Le déplacement visuel des widgets est une amélioration ultérieure. L'agent de configuration peut écrire les mêmes définitions par le module `resources`.
+
+Owns:
+  ./DashboardEditor.vue
+
+Can read:
+  ../../api/dashboardClient.sdd
+  ./widgetRegistry.sdd
+
+Exposes:
+  DashboardEditor — props : le tableau courant et l'écran ; émet `saved(dashboard)` et `cancel`. Champs : `title` ; `widgets` (tableau JSON de `{ id, type, config, x, y, w, h }`) ; un panneau d'aide liste les douze types
+    et leurs besoins (`widgetRegistry`) et rappelle les bornes (24 widgets, 64 Kio, grille de 12 colonnes).
+
+Handles:
+  Enregistrer envoie la définition par `saveCustom` (ou la met à jour pour un complémentaire) ; une définition invalide est refusée par le serveur avec `VNL-APP-DSH-001..012` : le code et le message sont affichés
+    tels quels, jamais corrigés en silence. Un JSON illisible est signalé avant l'envoi. Un doublon de personnalisation (`VNL-APP-DSH-009`) est expliqué.
+  Un champ `config` d'un widget `scripted` est modifiable (le script est un champ de la définition de l'utilisateur) mais n'est JAMAIS exécuté ici.
+
+Must:
+  Ne jamais exécuter ni évaluer le contenu d'un champ `config`.
+  Ne rien stocker hors de l'API.
+
+Scenario: enregistrer une définition valide
+  Given un titre et un tableau de widgets valides
+  When l'utilisateur enregistre
+  Then `saveCustom` est appelé et `saved` émis
+
+Scenario: définition refusée
+  Given plus de 24 widgets
+  When l'API répond 422 `VNL-APP-DSH-001`
+  Then le code et le message sont affichés, rien n'est corrigé
+
+Scenario: JSON illisible
+  Given un JSON mal formé
+  When l'utilisateur enregistre
+  Then une erreur avant l'envoi, aucune requête
+
+Tasks:
+  [ ] `DashboardEditor.vue` et ses tests (G7).

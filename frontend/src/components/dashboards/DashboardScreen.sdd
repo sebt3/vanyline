@@ -1,0 +1,76 @@
+Spec: DashboardScreen — écran d'un tableau de bord
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'écran unique des pages « tableau de bord » (`dsd/app/dashboards.md#FR-2`, `FR-5`, `FR-9`, `DEC-7`, `app#BR-6`) : accueil, projet, vue d'ensemble de sandbox et tableaux
+  complémentaires. Il résout le tableau effectif de l'écran (`dashboardClient.resolve`), le rend par `DashboardRenderer`, et offre de le personnaliser ou de rendre les défauts.
+  Il REMPLACE `HomeDashboard.vue`, `ProjectDashboard.vue` et `SandboxOverview.vue` (retirés en G7).
+
+Owns:
+  ./DashboardScreen.vue
+
+Can read:
+  ./DashboardRenderer.sdd
+  ./DashboardEditor.sdd
+  ./useDashboardData.sdd
+  ../../api/dashboardClient.sdd
+  ../../router.sdd
+  /frontend/src/layout.sdd
+
+Exposes:
+  DashboardScreen — props : `scope` (`home` | `project` | `sandbox` | `complementary`), `projectName?`, `sandboxName?` (nom K8s de la CR), `dashboardId?` (tableau complémentaire) ; prop optionnelle `ephemeral`
+    (une définition éphémère à rendre à la place, `FR-9`).
+
+Handles:
+  Chargement : `resolve(screen)` (défaut ou personnalisation) ; un tableau complémentaire se lit par son identifiant (`get("dashboards", id)`) ; états chargement (squelette), erreur (message et Réessayer), écran impossible
+    (`VNL-APP-DSH-010` : message explicite, retour à l'accueil).
+  En-tête : titre du tableau, origine (« par défaut » ou « personnalisé »), actions « Personnaliser » (ouvre `DashboardEditor`) et « Rendre les défauts » (visible seulement quand l'origine est `custom` ; confirme puis
+    `resetToDefault`). Un tableau complémentaire ne porte pas « Rendre les défauts » mais « Renommer » et « Supprimer ».
+  Contexte fourni aux widgets : `{ project?, sandbox? }` (le projet d'une vue de sandbox est celui de la sandbox, `app/dashboards#resolve`). `provideDashboardData(context)` à la racine.
+  Tableau éphémère : rendu par le même moteur, jamais écrit ni listé, il disparaît au rechargement ; hors bornes (`FR-3`) il est refusé avec le message de la validation. Le déclenchement (événement `host` `dashboard.show`)
+    relève de `app/ui-actions` (non écrite : `[?]`).
+  Responsive : la page ne défile jamais, le défilement est dans les widgets (`layout.sdd`) ; sous 768 px les widgets s'empilent.
+
+Must:
+  Ne jamais construire ni corriger une définition côté client : elle vient de l'API ou de l'éditeur, validée par le serveur.
+  Passer exclusivement par `dashboardClient` et `useDashboardData`.
+
+Must not:
+  Contenir de logique de widget ; appeler la sandbox ; écrire un tableau éphémère.
+
+Scenario: accueil par défaut
+  Given aucun tableau personnalisé
+  When l'écran d'accueil s'affiche
+  Then le tableau par défaut (projets, chat) avec l'origine « par défaut »
+
+Scenario: personnalisation puis retour aux défauts
+  Given une personnalisation de l'écran projet
+  When l'utilisateur clique « Rendre les défauts » et confirme
+  Then la personnalisation est supprimée et le défaut est rendu
+
+Scenario: tableau complémentaire
+  Given `scope = complementary` et un identifiant
+  When l'écran s'affiche
+  Then le tableau est lu par identifiant, avec Renommer et Supprimer
+
+Scenario: écran impossible
+  Given une résolution en 400 `VNL-APP-DSH-010`
+  When l'écran s'affiche
+  Then un message explicite et un retour à l'accueil
+
+Scenario: tableau éphémère
+  Given une définition éphémère valide
+  When l'écran la reçoit
+  Then elle est rendue, aucune requête d'écriture n'est émise
+
+Scenario: mobile
+  Given une fenêtre de 360 px
+  When l'écran s'affiche
+  Then widgets empilés, aucun défilement de la page
+
+Tasks:
+  [ ] `DashboardScreen.vue` et ses tests (G7) ; routes dans `../../router.sdd`.
+  [?] `OI-1` de `dsd/app/dashboards.md` (place du chat) : décidé comme WIDGET dans la grille (`ChatWidget`, présent dans les trois défauts livrés) ; l'ancien panneau d'assistant du shell
+    (`AssistantPanel`) n'est plus ouvert depuis ces écrans. À confirmer avec le shell.
+  [?] Déclenchement du tableau éphémère (`dashboard.show`) : `app/ui-actions` n'est pas écrite ; l'écran n'expose que la prop `ephemeral`.

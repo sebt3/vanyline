@@ -1,0 +1,42 @@
+Spec: DashboardsWidget — widget `dashboards`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `dashboards` (`dsd/app/dashboards.md#FR-5`) : la liste des tableaux COMPLÉMENTAIRES du projet ; l'utilisateur en ouvre, crée, renomme et supprime.
+
+Owns:
+  ./DashboardsWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+  ../../../api/dashboardClient.sdd
+
+Exposes:
+  DashboardsWidget — `config` `{}` ; exige un projet.
+
+Handles:
+  Lit `listComplementary(project)` (`../../../api/dashboardClient.sdd`) ; ouvrir mène à `/p/:projectName/d/:id`. Création : titre et définition de départ (vide ou copie du défaut) ; un
+  tableau d'un autre utilisateur n'est jamais listé (la ressource est `OwnerOnly`).
+
+Must:
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: lister et ouvrir
+  Given deux tableaux complémentaires du projet
+  When le widget s'affiche, puis l'utilisateur en ouvre un
+  Then deux entrées, puis navigation vers `/p/demo/d/<id>`
+
+Scenario: créer, renommer, supprimer
+  Given le widget affiché
+  When l'utilisateur crée « Revue », la renomme puis la supprime
+  Then trois requêtes (création, `PUT` du titre, suppression) et la liste rechargée
+
+Tasks:
+  [ ] `DashboardsWidget.vue` et ses tests (un test par Scenario) — G6.

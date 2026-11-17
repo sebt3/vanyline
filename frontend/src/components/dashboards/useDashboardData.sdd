@@ -1,0 +1,58 @@
+Spec: useDashboardData — données partagées des widgets d'un tableau
+
+Platform: TypeScript/Vue 3
+
+Purpose:
+  La source unique des données que les widgets standard lisent (`dsd/app/dashboards.md#FR-10`) : projets, sandboxes (phases par le flux
+  d'états), workflows, runs (interrogation), santé du code. Elle garantit qu'aucun widget ne ré-interroge de façon indépendante ce qu'un autre
+  widget du même tableau porte déjà, et règle les rythmes de rafraîchissement. Reprend la logique de chargement et de rafraîchissement
+  de `HomeDashboard.vue` / `ProjectDashboard.vue` / `SandboxOverview.vue` avant leur retrait.
+
+Owns:
+  ./useDashboardData.ts
+
+Can read:
+  ../../composables/useSandboxState.sdd
+  ../../api/workflowsClient.sdd
+  ../../api/client.ts
+  ../workflows/workflows.sdd
+
+Exposes:
+  `provideDashboardData(context)` (à la racine d'un tableau) et `useDashboardData()` (dans un widget) : fournit, par clé et avec un cache partagé,
+    `projects` (liste, relue sur chaque événement `project` du flux), `project(name)` (état de clonage), `sandboxes(project)` (phases en direct),
+    `workflows(project)`, `runs(project?, sandbox?)` (14 jours, 50 au plus), `codeHealth(sandbox)` (relais de l'app `GET /api/sandboxes/{name}/code-health`) et
+    `refresh(key)`.
+
+Handles:
+  Rythmes : phases de sandbox et état des projets par le flux `/api/ws/sandbox-state` (`useSandboxState`) ; statuts de runs par interrogation toutes
+    les 10 s tant qu'un run est actif, sinon aucune ; santé du code toutes les 10 s pendant `computing`/`stale`, 30 s sinon, arrêt quand l'onglet est
+    masqué ; le reste à l'ouverture et sur action de l'utilisateur.
+  503 du moteur de workflow : état « Moteur de workflow indisponible » porté par `workflows`/`runs`, pas une erreur brute.
+  Une clé demandée par plusieurs widgets n'émet qu'une requête.
+
+Must:
+  Ne jamais calculer un statut de run ou un pourcentage de santé côté client (ils viennent de l'API).
+  Ne jamais appeler la sandbox directement.
+
+Scenario: une requête pour plusieurs widgets
+  Given deux widgets qui lisent `sandboxes('demo')`
+  When le tableau se monte
+  Then une seule lecture est émise
+
+Scenario: runs interrogés tant qu'un run est actif
+  Given un run `Running`, puis plus aucun
+  When 10 s s'écoulent
+  Then une relecture a lieu tant qu'un run est actif, puis plus aucune
+
+Scenario: moteur indisponible
+  Given une API de workflows qui répond 503
+  When `workflows` est lu
+  Then l'état « moteur indisponible » est porté, sans erreur brute
+
+Scenario: clone terminé sans rechargement
+  Given un projet `cloned: false` puis un événement `project`
+  When la relecture rend `cloned: true`
+  Then `project(name)` passe à cloné sans nouveau montage
+
+Tasks:
+  [ ] `useDashboardData.ts` et ses tests (G6) ; les tests actuels de rafraîchissement de `ProjectDashboard.spec.ts` et `SandboxOverview.spec.ts` y migrent.

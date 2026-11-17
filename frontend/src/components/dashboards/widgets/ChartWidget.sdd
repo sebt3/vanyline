@@ -1,0 +1,48 @@
+Spec: ChartWidget — widget `bar` et `pie`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Les widgets graphiques `bar` et `pie` (`dsd/app/dashboards.md#FR-6`, `app/widgets#DEC-5`) : un seul composant, ECharts (chargé à la demande), qui rend un diagramme en barres ou en secteurs depuis des
+  données déclaratives `{ title?, data: [{ label, value }] }`. Le MÊME composant rend le résultat d'un widget scripté (`ScriptedWidget`).
+
+Owns:
+  ./ChartWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  ChartWidget — props : `kind` (`bar` | `pie`), `config` `{ title?, data }`.
+
+Handles:
+  La grammaire est fermée (`title?`, `data` de `{ label: chaîne, value: nombre fini }`) : toute autre forme produit un emplacement d'erreur lisible. Rendu accessible : un résumé textuel
+  (libellés et valeurs) accompagne le graphique ; thème clair/sombre ; données jamais interprétées comme du code.
+
+Must:
+  Ne rien charger d'externe : ECharts est une dépendance locale chargée à la demande.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: diagramme en barres
+  Given `data` de trois entrées
+  When le widget `bar` s'affiche
+  Then trois barres et un résumé textuel
+
+Scenario: diagramme en secteurs
+  Given `data` de trois entrées
+  When le widget `pie` s'affiche
+  Then trois secteurs
+
+Scenario: forme invalide
+  Given `data` portant une valeur non numérique
+  When le widget s'affiche
+  Then un emplacement d'erreur, pas de plantage
+
+Tasks:
+  [ ] `ChartWidget.vue` et ses tests (un test par Scenario) — G6.

@@ -1,0 +1,46 @@
+Spec: MermaidWidget — widget `mermaid`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `mermaid` (`dsd/app/dashboards.md#FR-6`) : rend le diagramme Mermaid de `config.source` en mode `strict` (pas de HTML ni de script dans les libellés) ; bibliothèque chargée à la demande.
+
+Owns:
+  ./MermaidWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  MermaidWidget — `config` `{ title?, source }`.
+
+Handles:
+  Une source invalide montre l'erreur de syntaxe lisible dans le cadre du widget, sans casser les autres ; le diagramme respecte le thème clair/sombre de l'application.
+
+Must:
+  Utiliser le niveau de sécurité `strict` de Mermaid.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: diagramme valide
+  Given une source `graph TD; A-->B`
+  When le widget s'affiche
+  Then un SVG avec deux nœuds
+
+Scenario: source invalide
+  Given une source mal formée
+  When le widget s'affiche
+  Then un message d'erreur de syntaxe dans le cadre, rien d'autre ne casse
+
+Scenario: libellé hostile
+  Given un nœud dont le libellé contient du HTML
+  When le widget s'affiche
+  Then le HTML est neutralisé (mode strict)
+
+Tasks:
+  [ ] `MermaidWidget.vue` et ses tests (un test par Scenario) — G6.

@@ -1,0 +1,49 @@
+Spec: SandboxesWidget — widget `sandboxes`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget `sandboxes` (`dsd/app/dashboards.md#FR-6`, `FR-7`) : les sandboxes du projet de l'écran, phase EN DIRECT, création, suspension/reprise, ouverture de l'IDE et de la vue
+  d'ensemble. Reprend la section sandboxes de `ProjectDashboard.vue`.
+
+Owns:
+  ./SandboxesWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+
+Exposes:
+  SandboxesWidget — `config` `{}` ; exige un projet.
+
+Handles:
+  Création de sandbox désactivée avec l'étape « Clone du projet en cours — la création de sandbox sera disponible une fois terminé. » tant que le projet
+  n'est pas cloné ; elle s'active sans rechargement à `cloned: true`. Chaque sandbox : nom, branche, phase, toolchains, actions « Ouvrir l'IDE » (désactivée avec
+  explication sous 1024 px) et « Vue d'ensemble », suspendre ou reprendre. Le nom de CR de la sandbox (`cr_name`) est celui des liens et de la résolution.
+
+Must:
+  Les phases viennent du flux d'états, jamais d'un calcul client.
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script de workflow ; interpréter une valeur de `config` comme du HTML ou du code.
+
+Scenario: phases en direct
+  Given une sandbox dont la phase change par le flux d'états
+  When l'événement arrive
+  Then la carte montre la nouvelle phase sans rechargement
+
+Scenario: deux actions d'ouverture
+  Given une sandbox listée à 1280 px, puis à 800 px
+  When le widget s'affiche
+  Then « IDE » et « Vue d'ensemble » sont présentes ; « IDE » est désactivée avec explication à 800 px
+
+Scenario: création bloquée tant que le clone n'est pas fait
+  Given un projet à `cloned: false`
+  When le widget s'affiche, puis le projet devient cloné
+  Then le bouton de création est désactivé avec le message, puis actif sans nouveau montage
+
+Tasks:
+  [ ] `SandboxesWidget.vue` et ses tests (un test par Scenario) — G6.
