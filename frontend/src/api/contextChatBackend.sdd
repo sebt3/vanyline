@@ -19,17 +19,30 @@ Exposes:
   `contextId(kind, data)` -> identifiant de contexte : `home` → `G_home` ; `settings` → `G_config` ; `project` →
     `H_project_<nom>` ; `sandbox` → `H_sandbox_<owner>_<cr_name>` (`data.owner`, `data.sandbox` : nom K8s de la CR ; les noms
     sont ceux de K8s, sans encodage). Refuse (`Error`) une donnée manquante ou un nom hors DNS-1123.
-  `findOrOpenSession(kind, data)` -> id de session : réutilise la plus récente session du contexte (`listConversations`,
-    filtrée côté client sur le contexte de chaque session) sinon `createConversation(contextId(...))` ; l'agent n'est jamais
-    nommé (défaut du type du contexte, agents `G_vanyline_*` du catalogue).
-  `contextChatBackend(kind, data)` -> `ChatBackend` : liste des sessions du contexte (plus récentes d'abord), historique
-    (`HistoryBody` → messages), création (nouvelle session du contexte).
+  `contextAgent(kind)` -> `string | undefined` : `project` → `G_vanyline_project`, `sandbox` → `G_vanyline_sandbox`
+    (un contexte `H_` n'a pas de type : miryad-core exige un agent explicite, `dsd/app/sessions.md#DEC-6`) ; `home` et
+    `settings` → `undefined` (l'agent vient du type du contexte). Table figée, miroir de `app/src/sessions/catalog.rs`.
+  `findOrOpenSession(kind, data)` -> id de session : la plus récente session mémorisée du contexte qui existe encore côté
+    serveur, sinon `createConversation(contextId(...), contextAgent(kind))`, mémorisée aussitôt.
+  `contextChatBackend(kind, data)` -> `ChatBackend` : liste des sessions mémorisées du contexte (plus récentes d'abord,
+    titre du serveur, date de la mémoire locale), historique (`HistoryBody` → messages), création (nouvelle session du
+    contexte, mémorisée).
   `NoProfileError` et `isNoProfileError(err)` : une ouverture refusée parce que le profil par défaut (`default_profile`,
     `app_settings`) n'existe pas est rendue comme un état explicite « aucun profil de modèle » (jamais une erreur brute).
 
+Handles:
+  Mémoire des sessions par contexte : la liste de miryad-core ne porte pas le contexte d'une session ; le navigateur le
+    retient dans `localStorage`, clé `vanyline.chat.<contextId>`, liste `{ id, createdAt }` d'au plus 20 entrées (la plus
+    ancienne sort). À la lecture, les identifiants absents de `listConversations()` sont retirés. Un stockage absent,
+    refusé ou illisible vaut une mémoire vide (nouvelle session, aucune erreur). Conséquence assumée : sur un autre
+    navigateur, l'écran ouvre une session neuve.
+  Historique → messages, dans l'ordre des événements : `user_message` → message `user` ; `turn_ended` → message
+    `assistant` portant `response` (omis s'il est vide) ; identifiant `<rôle>-<turn>` ; les autres variantes sont ignorées.
+
 Must:
   Passer par `./lymailleClient.ts` ; ne jamais appeler la sandbox ni lire un jeton.
-  Ne jamais nommer d'agent ni modifier une définition d'agent depuis l'écran.
+  Ne jamais proposer de choix d'agent ni modifier une définition d'agent : la seule table d'agents est @contextAgent.
+  Ne mémoriser dans le navigateur que des identifiants de session et leur date, jamais un contenu ni un titre.
   Ne rien journaliser du contenu des messages.
 
 Must not:
@@ -41,9 +54,29 @@ Scenario: contexte de chaque écran
   Then `G_home`, `G_config`, `H_project_web`, `H_sandbox_ana_web-dev`
 
 Scenario: session réutilisée sinon ouverte
-  Given une session existante du contexte, puis aucune
+  Given une session mémorisée pour `G_home` et présente sur le serveur, puis une mémoire vide
   When `findOrOpenSession`
-  Then aucune création la première fois, `POST` avec `{ context, agent: null }` la seconde
+  Then aucune création la première fois, `POST` avec `{ context: "G_home" }` la seconde, et l'identifiant est mémorisé
+
+Scenario: agent explicite sur un contexte H_
+  Given une mémoire vide
+  When `findOrOpenSession('project', …)` puis `findOrOpenSession('sandbox', …)`
+  Then les ouvertures portent `G_vanyline_project` puis `G_vanyline_sandbox`
+
+Scenario: deux projets ne partagent pas de session
+  Given une session mémorisée pour `H_project_web`
+  When `findOrOpenSession('project', { project_name: 'api' })`
+  Then une nouvelle session est ouverte sur `H_project_api`
+
+Scenario: session disparue
+  Given un identifiant mémorisé absent de la liste du serveur
+  When `findOrOpenSession`
+  Then il est retiré de la mémoire et une session est ouverte
+
+Scenario: historique en messages
+  Given `user_message`, `tool_call_summary`, `turn_ended` avec une réponse
+  When `loadMessages`
+  Then deux messages, `user` puis `assistant`
 
 Scenario: aucun profil
   Given une ouverture refusée parce que le profil par défaut n'existe pas
@@ -56,6 +89,8 @@ Scenario: donnée de contexte invalide
   Then une erreur, aucune requête
 
 Tasks:
+  [?] Mémoire locale des sessions : à remplacer par un filtre serveur quand miryad-core rendra le contexte (et une date)
+    dans `SessionItem`.
   [ ] Réécriture de `contextChatBackend.ts` et tests (D2) ; retrait de `chatWs.ts`, `chatTransport.ts`, `httpChatBackend.ts` et
     de leurs tests (D3).
   [?] Reconnaître l'ouverture refusée faute de profil : le code d'erreur exact que miryad-core/lymaille rend quand le

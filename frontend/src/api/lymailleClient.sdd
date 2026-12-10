@@ -5,17 +5,20 @@ Platform: TypeScript
 Purpose:
   Le client HTTP de la surface de conversation de miryad-core montée par `app` sous `/api/v1/lymaille`
   (`dsd/app/sessions.md#FR-10`, `DEC-5`) : ouvrir une session sur un contexte, envoyer un message, lire
-  l'historique, annuler, reprendre, fermer, lister. Il porte les types exportés par miryad-core
-  (`@vanyline/protocol` : `CreateBody`, `TextBody`, `SessionBody`, `ResumeBody`, `HistoryBody`, `SessionEvent`) et
+  l'historique, annuler, reprendre, fermer, lister, et lire le flux d'événements. Il porte les types exportés par
+  miryad-core 0.5.0 (`@vanyline/protocol`, `generated/lymaille/` : `CreateBody`, `TextBody`, `SessionBody`, `ResumeBody`,
+  `HistoryBody`, `ListBody`, `SessionItem`, `CancelledBody`, `SessionEvent`) et
   remplace l'ancien accès au chat (`chatWs.ts`, `chatTransport.ts`, `httpChatBackend.ts`, `contextChatBackend.ts`).
   Aucune logique d'interface, aucun `fetch` direct hors de `client.ts`.
 
 Owns:
   ./lymailleClient.ts
 
-Can read:
+Can modify:
   ./client.ts
-  /packages/protocol/src/lymaille.ts
+
+Can read:
+  /packages/protocol/src/generated/lymaille/
 
 References:
   /dsd/app/sessions.md — `FR-1`, `FR-5`, `FR-10`, `DEC-5`, `DEC-9`
@@ -23,18 +26,23 @@ References:
 
 Exposes:
   `createConversation(context: string, agent?: string)` -> `SessionBody` : `POST /api/v1/lymaille/conversations`
-    `{ context, agent: agent ?? null }`.
-  `listConversations(filter?: { agent?: string; kind?: 'work' | 'config'; limit?: number })` -> items de session
-    (identifiant, titre, contexte, agent, nature, tours, date) : `GET /api/v1/lymaille/conversations`.
-  `sendMessage(id, text)` : `POST …/{id}/messages` `{ text }` ; `history(id)` -> `HistoryBody` : `GET …/{id}/history` ;
-    `cancel(id)` : `POST …/{id}/cancel` ; `resume(id)` : `POST …/{id}/resume` ; `close(id)` : `DELETE …/{id}`.
-  `eventsUrl(id)` -> `/api/v1/lymaille/conversations/{id}/events` (flux SSE, consommé par le transport
-    `packages/ui/src/chat/lymailleTransport.sdd`).
+    `{ context, agent }`, `agent` omis s'il n'est pas donné.
+  `listConversations(filter?: { agent?: string; kind?: 'work' | 'config'; limit?: number })` -> `SessionItem[]` :
+    `GET /api/v1/lymaille/conversations`, lu dans `items`. Un `SessionItem` porte `id`, `title`, `agent`, `kind`, `turns`,
+    `review`, `armed` — ni le contexte ni une date.
+  `sendMessage(id, text)` : `POST …/{id}/messages` `{ text }`, réponse `202` sans attendre le tour ; `409` si un tour est
+    déjà actif ; `history(id)` -> `HistoryBody` : `GET …/{id}/history` ; `cancel(id)` -> `CancelledBody` :
+    `POST …/{id}/cancel` ; `resume(id)` -> `ResumeBody` : `POST …/{id}/resume` ; `close(id)` : `DELETE …/{id}`.
+  `openEvents(id, signal)` -> `AsyncIterable<SessionStreamItem>` : lit le flux SSE
+    `GET /api/v1/lymaille/conversations/{id}/events`. La promesse d'ouverture est résolue quand la réponse HTTP est reçue
+    (l'abonnement est alors actif). `SessionStreamItem` = `{ event: SessionEvent }` pour un événement de session (le nom
+    SSE est `kind.type`), `{ lagged: number }` pour `event: lagged` (`{"missed": n}`), `{ failed: true }` pour
+    `event: error` (panne de sérialisation côté serveur). Les commentaires `: keepalive` sont ignorés.
   `LymailleError` { status, code, message } : lue du corps d'erreur de miryad-core (`MRD-*`) ; un 404 est « session
     introuvable », un 422/400 une demande refusée avec son message.
 
 Must:
-  Passer par `client.ts` (session par cookie, en-têtes communs) ; ne jamais lire ni écrire le jeton de l'Owner (le
+  Passer par `client.ts` (session par cookie, en-têtes communs), qui gagne la lecture d'une réponse en flux ; ne jamais lire ni écrire le jeton de l'Owner (le
     navigateur ne le voit jamais).
   Ne rien journaliser du contenu des messages.
   Rendre le message d'erreur de l'API tel quel (jamais une trace interne inventée).
@@ -45,7 +53,17 @@ Must not:
 Scenario: ouverture d'une session
   Given le contexte `G_home` sans agent
   When `createConversation("G_home")`
-  Then `POST` avec `{ context: "G_home", agent: null }` et la `SessionBody` rendue
+  Then `POST` avec `{ context: "G_home" }` (champ `agent` omis) et la `SessionBody` rendue
+
+Scenario: ouverture avec un agent
+  Given le contexte `H_project_web` et l'agent `G_vanyline_project`
+  When `createConversation("H_project_web", "G_vanyline_project")`
+  Then `POST` avec `{ context: "H_project_web", agent: "G_vanyline_project" }`
+
+Scenario: flux d'événements
+  Given une réponse SSE portant un commentaire `keepalive`, un `text_delta`, un `lagged` de 3 puis la fin
+  When `openEvents` est itéré
+  Then deux éléments : l'événement de session puis `{ lagged: 3 }`, et l'itération se termine
 
 Scenario: erreur de l'API
   Given un 404 puis un 422 portant un code `MRD-*`

@@ -15,18 +15,19 @@ Owns:
 
 Can read:
   ../ports.ts
-  /packages/protocol/src/lymaille.ts
+  /packages/protocol/src/generated/lymaille/
 
 References:
   /dsd/app/sessions.md — `FR-8`, `FR-9`, `FR-10`, `DEC-4`
   /dsd/cli/chat.md — `FR-4`, `FR-5` (même vocabulaire d'événements côté terminal)
 
 Exposes:
-  `LymailleChatPort` : `sendMessage(id, text)`, `cancel(id)`, `openEvents(id, lastEventId?, signal)` -> flux de `SessionEvent`
-    (implémenté par l'adaptateur SSE de `frontend/src/api/lymailleClient.sdd`, injecté).
-  `lymailleTransport(port, sessionId)` -> `ChatTransport` : `sendMessages` envoie le DERNIER message utilisateur, ouvre le
-    flux d'événements du tour et rend `sessionEventsToUIStream(...)` ; `reconnectToStream` reprend avec `Last-Event-ID`.
-  `sessionEventsToUIStream(events, options?)` -> `ReadableStream<UIMessageChunk>`.
+  `LymailleChatPort` : `sendMessage(id, text)`, `cancel(id)`, `openEvents(id, signal)` -> flux de `SessionStreamItem`
+    (implémenté par `frontend/src/api/lymailleClient.sdd`, injecté ; le type est déclaré ici).
+  `lymailleTransport(port, sessionId)` -> `ChatTransport` : `sendMessages` ouvre le flux d'événements, PUIS envoie le
+    DERNIER message utilisateur, et rend `sessionEventsToUIStream(...)` ; `reconnectToStream` rend `null` (rien à
+    reprendre : l'appelant relit l'historique).
+  `sessionEventsToUIStream(items, options?)` -> `ReadableStream<UIMessageChunk>`, clos après le premier `turn_ended`.
 
 Handles:
   Correspondance des événements (`kind.type` du `SessionEvent` exporté, en `snake_case`) : `turn_started` → `start` ; `text_delta` → `text-start` (une fois) puis `text-delta` ;
@@ -36,11 +37,16 @@ Handles:
     `response_truncated`, `turn_lease_lost` → partie « notice » visible ; `token_usage` → métadonnées d'usage ; `title_changed` →
     titre de la conversation ; `todo_changed` → événement d'hôte pour le panneau des tâches ; `host` (`HostEvent` `{ kind, payload }`,
     ex. `dashboard.show`) → transmis à l'hôte de l'écran tel quel ; `tool_call_summary` → ligne de résumé repliée ; `user_message`
-    et `other` ignorés (le message de l'utilisateur est déjà affiché). Toute autre variante est ignorée sans erreur. Le raisonnement du modèle n'est pas affiché (aucun événement de
+    et `other` ignorés (le message de l'utilisateur est déjà affiché) ; `run_interrupted` (0.5.0) → partie « notice »
+    « un sous-agent a été interrompu » ; `auto_turn_started` et `watcher_disarmed` (0.5.0, délégation que `app` n'active
+    pas) ignorés. Un élément `lagged` → partie « notice » « des événements ont été perdus » ; un élément `failed` → partie
+    « notice ». Toute autre variante est ignorée sans erreur. Le raisonnement du modèle n'est pas affiché (aucun événement de
     flux).
   Erreur de transport (SSE coupé, HTTP ≥ 400) : un morceau `error` lisible, le flux se ferme proprement ; une annulation par
     l'utilisateur (`abort`) appelle `port.cancel(id)` puis ferme le flux sans erreur.
-  Reprise : l'événement SSE porte son numéro (`Last-Event-ID`) ; `reconnectToStream` rouvre depuis le dernier numéro reçu.
+  Pas de reprise de flux : `app` ne branche pas de journal d'événements, un événement émis hors abonnement est perdu
+    (d'où l'ordre : s'abonner, puis envoyer). Le texte complet reste dans l'historique.
+  Envoi refusé `409` (tour déjà actif) : un morceau `error` « un tour est déjà en cours », flux d'événements fermé.
 
 Must:
   Ne jamais perdre de texte : ce qui a été émis reste dans le message même si le tour est annulé ou en erreur.
@@ -49,6 +55,21 @@ Must:
 
 Must not:
   Appeler `fetch` directement (le port est injecté) ; inventer un champ absent des événements.
+
+Scenario: abonnement avant envoi
+  Given un port espion
+  When `sendMessages`
+  Then `openEvents` est résolu avant que `sendMessage` soit appelé
+
+Scenario: tour déjà actif
+  Given un `sendMessage` refusé `409`
+  When `sendMessages`
+  Then un morceau `error` lisible, flux clos, abonnement abandonné
+
+Scenario: événements perdus
+  Given un élément `lagged` au milieu d'un tour
+  When le flux est traduit
+  Then une notice, et le texte final vient de `response`
 
 Scenario: tour de texte
   Given `TurnStarted`, trois `TextDelta`, `TurnEnded`

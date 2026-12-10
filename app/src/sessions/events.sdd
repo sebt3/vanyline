@@ -11,6 +11,11 @@ Purpose:
 Owns:
   ./events.rs
 
+Can modify:
+  ../../../packages/protocol/src/generated/lymaille/
+  ../../../packages/protocol/tsconfig.json
+  ../../../packages/protocol/src/index.ts
+
 References:
   ../../../dsd/app/sessions.md — `FR-8`, `FR-9`, `DEC-4`, `AC-6`.
   ../../../packages/protocol/src/generated/ — destination de l'export TypeScript.
@@ -56,8 +61,8 @@ Scenario: export TypeScript de la configuration lymaille (#72)
   Given le crate compilé avec la feature `ts-rs`
   When le test `export_lymaille_types_ts` s'exécute
   Then `export_typescript` de miryad-core écrit ses fichiers dans
-    `packages/protocol/src/generated/lymaille/` (dont `agent.ts`, `AgentDefinition.ts`,
-    `SessionEvent.ts`), la liste rendue est non vide, et la régénération est identique
+    `packages/protocol/src/generated/lymaille/` (dont `AgentModel.ts`, `AgentDefinition.ts`,
+    `SessionEvent.ts`, `SessionItem.ts` ; aucun couple de fichiers ne différant que par la casse), la liste rendue est non vide, et la régénération est identique
     (`git diff` vide au job CI `tsrs`)
 
 Scenario: charge refusée sans casse (`AC-6`)
@@ -67,11 +72,9 @@ Scenario: charge refusée sans casse (`AC-6`)
     aucun événement partiel n'est diffusé
 
 Tasks:
-  [?] Les fichiers de l'export amont `Provider.ts`/`provider.ts` et `Toolset.ts`/`toolset.ts` ne
-    diffèrent que par la casse (type de lymaille et `Model` de la ressource) : `tsc` refuse le
-    répertoire (TS1149/1261) et un système de fichiers insensible à la casse en perdrait un.
-    `packages/protocol/tsconfig.json` exclut `src/generated/lymaille` en attendant un nommage
-    distinct amont ; le frontend ne l'importera qu'après.
+  [ ] Montée 0.5.0 (2026-12-10) : régénérer l'export (les `Model` des ressources s'appellent désormais `AgentModel.ts`,
+    `ProviderModel.ts`, …), supprimer les anciens fichiers en minuscules, retirer l'exclusion de
+    `src/generated/lymaille` de `packages/protocol/tsconfig.json` et exposer les types par le paquet.
   [x] Lot 3 (#72) : test `export_lymaille_types_ts` (feature `ts-rs`) ; les miroirs
     `app/src/definitions/` sont supprimés (jamais codés).
   [x] B8 du chantier lymaille : code + export + extension du job CI `tsrs` (amendement

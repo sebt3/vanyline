@@ -5,14 +5,10 @@ Platform: TypeScript/Vue 3/@vanyline/ui
 Purpose:
   Composant unique du chat contextuel (./../frontend.sdd) : pour un type de contexte (`settings`,
   `home`, `project`, `sandbox`) et ses données, il crée ou réutilise la conversation
-  correspondante côté app (`POST /api/conversations` avec ce contexte, `GET /api/conversations`
-  pour réutiliser) et affiche le chat de l'agent associé au contexte. Il enrobe `ChatWindow` de
-  `@vanyline/ui` (même transport et même backend de chat que le panneau Chat de l'IDE, adaptés au
-  contexte). L'agent système du contexte (`system-<clé>`, /app/src/system_agents.sdd) est le défaut ;
-  contexte `settings` : agent de configuration imposé, seul son MODÈLE est choisissable ; autres
-  contextes : sélecteur d'agent parmi les agents ORDINAIRES de l'utilisateur (le contenu de
-  l'agent n'est jamais modifiable ici). Le composant est responsive : sous `md` il s'affiche en
-  feuille plein écran ouverte par l'appelant. Fichier neuf, conception.
+  correspondante (`../api/contextChatBackend.sdd`) et affiche le chat de l'agent associé au contexte. Il enrobe
+  `ChatWindow` de `@vanyline/ui` (même transport et même backend de chat que le panneau Chat de l'IDE, adaptés au
+  contexte). L'agent découle du contexte, sans sélecteur. Le composant est responsive : sous `md` il s'affiche en
+  feuille plein écran ouverte par l'appelant.
 
 Owns:
   ./ContextChat.vue
@@ -53,10 +49,11 @@ Must not:
 Scenario: creation_de_la_conversation_du_contexte
   Given `kind = 'project'`, `data = { project_name: 'demo' }` et aucune session de ce contexte
   When ContextChat s'affiche
-  Then `POST /api/v1/lymaille/conversations` est émis avec `context: "H_project_demo"` et sans agent
+  Then `POST /api/v1/lymaille/conversations` est émis avec `context: "H_project_demo"` et l'agent
+    `G_vanyline_project`
 
 Scenario: reutilisation_de_la_conversation
-  Given une session existante du contexte `H_project_demo`
+  Given une session du contexte `H_project_demo` mémorisée et présente sur le serveur
   When ContextChat s'affiche
   Then aucune création n'est émise et l'historique de la session existante est chargé
 

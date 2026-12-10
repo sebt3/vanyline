@@ -235,6 +235,9 @@ Hors périmètre :
       chantier ; reste une simplification possible, sans effet sur les contrats de cette Solution).
     - **Consequences:** la correspondance écran → agent n'est ni administrable ni visible par la session `Config` ; elle est
       isolée dans un seul fichier pour être remplacée sans douleur.
+    - **Amendement (2026-12-10):** le navigateur ouvre ses sessions par la route de miryad-core, à laquelle `app` n'ajoute
+      rien : c'est donc le client web qui envoie l'agent d'un contexte `H_`, avec une copie de la table. Celle
+      d'`app/src/sessions/catalog.rs` reste la référence testée.
     - **Source:** user instruction, 2026-11-12
 
 - **DEC-7 - Accueil et configuration sont des contextes stockés du catalogue**
@@ -323,7 +326,7 @@ Specs du chantier initial :
 - **AC-5:** Un non-administrateur ouvre une session `Config` sur un contexte de son niveau et n'écrit rien au-delà.
 - **AC-6:** Le type `HostEvent` est généré en TypeScript et la CI échoue s'il diverge ; un événement de plus de 64 Kio est
   refusé ; recharger la page ne perd aucun effet persistant.
-- **AC-7:** Le frontend affiche une session reprise à partir de l'historique puis du SSE, sans horodatage par message.
+- **AC-7:** Le frontend affiche une session reprise à partir de l'historique puis du SSE ; il n'attend aucun rejeu.
 - **AC-8:** Un step `subagent` de 40 minutes n'est pas interrompu par le plafond configuré.
 - **AC-9:** Sur une session réellement assemblée de chaque écran, l'agent appelle une fonction de `G_vanyline_resources` ; sur
   celle d'une sandbox seulement il appelle une fonction de `G_vanyline_sandbox`, qui atteint le serveur MCP.

@@ -43,3 +43,20 @@ Chaque entrée ci-dessous est un choix pris sans le développeur : **Choix**, po
 - Constat : **aucun code de production ne supprime une ligne de projet** (réconciliation non écrite). La cascade des
   tableaux est une fonction (`supprimer_tableaux_du_projet`) que cette réconciliation devra appeler.
 
+### Bloc 3 — chat et configuration web
+
+Les specs web du 17/11 n'avaient jamais été confrontées au serveur réel. Trois défauts auraient bloqué l'implémentation,
+indépendamment de la 0.5.0.
+
+- **N9 — Le navigateur envoie l'agent des écrans projet et sandbox.** Un contexte `H_` exige un agent explicite
+  (miryad-core répond 422 sinon) et la spec envoyait `agent: null`. La table écran → agent d'`app` n'était appelée que par
+  ses tests. Choisi : copie de la table dans le client web, rien à ajouter côté serveur. Aucun droit n'en dépend (le
+  navigateur pouvait déjà nommer n'importe quel agent autorisé). Amendement de `DEC-6`.
+- **N10 — La session d'un écran est retenue par le navigateur.** La liste des conversations de miryad-core ne rend ni le
+  contexte ni une date : impossible de retrouver « la session de ce projet ». Choisi : identifiants mémorisés dans
+  `localStorage`. Coût : sur un autre navigateur, l'écran ouvre une session neuve. Le vrai correctif est en amont
+  (`context` et date dans `SessionItem`) : **ticket miryad-core à ouvrir si tu es d'accord** ; je n'en ai ouvert aucun.
+- **N11 — S'abonner avant d'envoyer.** `app` ne branche pas de journal d'événements : un événement émis hors abonnement est
+  perdu et il n'y a pas de reprise de flux. La spec promettait une reprise par `Last-Event-ID` : retirée. Brancher le
+  journal côté `app` reste possible plus tard.
+
