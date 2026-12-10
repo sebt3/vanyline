@@ -77,3 +77,15 @@ indépendamment de la 0.5.0.
 Aucun choix de fond : alignement sur le contrat du bloc 2 (lignes `{screen, kind, title, body}`, codes
 `MRD-DASHBOARDS-*`, doublon de personnalisation en 409). Un point corrigé au passage : le widget scripté web refusait les
 sorties `timeseries`, que le serveur sait produire.
+
+### Bloc 5 — brouillons des Solutions manquantes
+
+Cinq brouillons, rien de décidé, chacun finit par ses questions : `dsd/app/ui-actions.md`, `artifacts.md`, `review.md`,
+`workflows.md`, `planning.md`. Ordre de lecture conseillé :
+
+1. `ui-actions` : petit, presque tout existe déjà.
+2. `review` : `FR-12` (diff avec `main`) n'est couvert par rien aujourd'hui.
+3. `artifacts` : l'isolation de l'`iframe` (`P-2`) est à relire de près.
+4. `workflows` : la question de l'identité d'un run sans utilisateur (`Q-2`) touche aux droits.
+5. `planning` : le moins défini, il faut d'abord ton intention (`Q-1`).
+
