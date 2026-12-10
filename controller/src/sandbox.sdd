@@ -175,6 +175,18 @@ Must:
     l'ordre d'@effective_caches, puis
     @aggregate_toolchain_env (`PATH`, éventuellement `LD_LIBRARY_PATH`, autres clés
     triées), puis `VNL_LSP_TOOLCHAINS` si au moins une toolchain a un LSP résolu.
+  Monter VS Code seulement quand `spec.vscode` est `true` (`/dsd/sandbox/vscode.md#FR-1`,
+    `#FR-2`, `#FR-10`). Le Pod reçoit alors, en plus et APRÈS tout ce qui précède : un volume
+    `vscode` de source `image` {reference: @SandboxPodContext.vscode_image, `pull_policy:
+    "IfNotPresent"`}, dernier des volumes ; son montage en `/toolchains/vscode`, dernier des
+    montages ; et, en fin d'env, `VNL_VSCODE_BIN` =
+    `/toolchains/vscode/usr/local/lib/code-server/bin/code-server` puis `VNL_VSCODE_STATE_DIR` =
+    `HOME_MOUNT_PATH/.local/share/vanyline-vscode/sandboxes/<sandbox>` (état propre à cette
+    sandbox, sur le home de l'Owner, décidé 2026-12-10). La présence de `VNL_VSCODE_BIN` est ce
+    qui active VS Code côté serveur de la sandbox. Le controller ne crée aucun répertoire et ne
+    nettoie pas l'état d'une sandbox supprimée. Quand `spec.vscode` est `false`, le Pod est
+    strictement identique à celui d'une spec sans ce champ.
+    Service, Ingress, NetworkPolicies, `resources` et sondes ne dépendent pas de `spec.vscode`.
   Construire les Jobs git (@build_checkout_job, @build_worktree_remove_job) en argv de
     `vanyline-maint` strictement — `checkout --workspace /workspace --sandbox <n>
     --branch <b>` (+ `--default-branch <db>` si `project.spec.default_branch` est
@@ -247,7 +259,9 @@ Must:
   Détecter la dérive de spec (condition `RestartPending`, `dsd/workspaces/sandboxes.md#DEC-10`, décidé
     2026-11-17) : le Pod porte l'annotation `vanyline.solidite.fr/spec-hash` = empreinte SHA-256 (hex) de la
     « spec utile » de la Sandbox au moment de sa création, calculée par @spec_hash : sérialisation JSON canonique
-    (clés triées) de `{toolchains, resources, image, branch}` de `spec` (l'`env` vit dans `toolchains[].env`, déjà couvert) — les champs qui exigent un
+    (clés triées) de `{toolchains, resources, image, branch}` de `spec` (l'`env` vit dans `toolchains[].env`, déjà couvert), plus la clé `vscode: true` quand
+    `spec.vscode` est `true` — clé ABSENTE quand `false`, pour que l'empreinte des sandboxes
+    existantes ne change pas à la mise à jour du controller — — les champs qui exigent un
     redémarrage du Pod ; `egress`, `suspended`, labels et annotations n'en font PAS partie. @compute_status
     ajoute une SECONDE condition `RestartPending` : `True`/`SpecDrift` (`message` = « spec modifiée depuis le
     démarrage du Pod ») quand un Pod existe ET que son annotation diffère de @spec_hash de la spec courante (ou
@@ -373,7 +387,8 @@ Depends on:
   ./application.rs — @APP_LABEL, @cert_manager_annotation_key, @tls_secret_name (mêmes
     mécanismes TLS que l'Ingress de l'Application).
   ./main.rs — câblage @Context depuis les flags/env CLI : `SANDBOX_IMAGE_REPO`+`_TAG`,
-    `TOOLCHAIN_IMAGE_{RUST,NODE,DOCKER,PYTHON}`, `LSP_IMAGE_{RUST,NODE,DOCKER,PYTHON}`.
+    `TOOLCHAIN_IMAGE_{RUST,NODE,DOCKER,PYTHON}`, `LSP_IMAGE_{RUST,NODE,DOCKER,PYTHON}`,
+    `VSCODE_IMAGE`.
   `serde_json` (env `VNL_LSP_TOOLCHAINS`, merge patch de status), `tracing` (logs).
   /tooling.sdd (harnais), /vanyline.sdd (règle argv vs shell), /docs/architecture.md
     (sections « Opérateur Kubernetes », WS-13, WS-10, « Ingress par Sandbox »).
@@ -383,12 +398,12 @@ Depends on:
 
 Exposes:
   Crate binaire (`[[bin]]` ./main.rs) — la surface pub est l'interface de module, pas
-    une lib externalisée. Réconciler : @Context (client + 9 images : défaut sandbox,
-    4 toolchains, 4 LSP),
+    une lib externalisée. Réconciler : @Context (client + 10 images : défaut sandbox,
+    4 toolchains, 4 LSP, vscode),
     @reconcile, @error_policy, @build_controller. Builders et helpers pub (consommés
     par ./main.rs et le module de tests, calibrés pour l'exercer sans cluster) :
     @pod_name, @toolchain_root, @aggregate_toolchain_env, @effective_toolchains,
-    @SandboxPodContext (owner, PVC home, SA + 9 images), @build_sandbox_pod (4ᵉ
+    @SandboxPodContext (owner, PVC home, SA + 10 images), @build_sandbox_pod (4ᵉ
     paramètre `restate_ingress_url: Option<&str>`, S6b),
     @RESTATE_INGRESS_PORT, @RESTATE_LABEL, @restate_service_name (nom du Service =
     NOM CR NU de l'Application + `-restate` — PAS @application_name : convention du
@@ -630,6 +645,12 @@ Tasks:
     `cargo test -p vanyline-controller` (les `_cluster` derrière un feature/flag
     explicite hors CI par défaut — décision à prendre avec Sébastien, la CI
     `test.yml` n'a pas de cluster).
+
+  [ ] VS Code par sandbox (`/dsd/sandbox/vscode.md`) : relever l'empreinte actuelle d'une spec
+    de référence, tests des Scenarios `pod_vscode_monte_l_image_et_pose_l_env`,
+    `pod_sans_vscode_inchange`, `spec_hash_vscode_absent_quand_desactive`, puis
+    `vscode_image` dans @Context et @SandboxPodContext, le montage, l'env et @spec_hash.
+    Dépend de la tâche `SandboxSpec.vscode` de /crds/src/lib.sdd.
 
 Done when:
   Chaque Scenario est couvert par au moins un test taggé par son titre (unitaires purs
@@ -954,6 +975,27 @@ Scenario: pod_volumes_outillage_rust_node_y_compris_lsp
   Then exactement 6 volumes : `home`, `workspace`, `toolchain-rust`, `toolchain-node`,
     `toolchain-rust-lsp`, `toolchain-node-lsp`, chacun toolchain avec source image
     `pullPolicy IfNotPresent` (test existant `volumes_home_workspace_and_toolchains`)
+
+Scenario: pod_vscode_monte_l_image_et_pose_l_env
+  Given une Sandbox `demo` à `vscode: true` et toolchains explicites `[rust]`
+  When @build_sandbox_pod construit
+  Then le dernier volume est `vscode`, de source image {reference: `vscode_image` du contexte,
+    pullPolicy `IfNotPresent`}, le dernier montage est en `/toolchains/vscode`, et les deux
+    dernières variables sont `VNL_VSCODE_BIN` =
+    `/toolchains/vscode/usr/local/lib/code-server/bin/code-server` puis `VNL_VSCODE_STATE_DIR` =
+    `/home/vanyline/.local/share/vanyline-vscode/sandboxes/demo`
+
+Scenario: pod_sans_vscode_inchange
+  Given une Sandbox à `vscode: false`
+  When @build_sandbox_pod construit
+  Then aucun volume ni montage `vscode`, et aucune variable préfixée `VNL_VSCODE_`
+
+Scenario: spec_hash_vscode_absent_quand_desactive
+  Given deux specs identiques, l'une à `vscode: false`, l'autre à `vscode: true`
+  When @spec_hash est calculé pour chacune
+  Then les empreintes diffèrent, et celle à `false` est égale à la valeur hexadécimale que la
+    version précédente calculait pour la même spec (constante écrite dans le test, relevée
+    AVANT la modification)
 
 Scenario: pod_toolchain_nom_duplique_volumes_en_double
   Given deux toolchains explicites homonymes `rust` (images différentes)

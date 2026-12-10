@@ -7,7 +7,8 @@ code-server. Le binaire arrive par une image montée en volume, comme une toolch
 pod ; le serveur de la sandbox le relaie sur son port principal sous `/vscode/`, après avoir échangé un ticket à usage
 unique contre un cookie de session.
 
-Statut : **proposition** (2026-12-10), à relire. Aucune spec `.sdd` n'est encore amendée.
+Statut : **proposition** (2026-12-10). Specs de l'image, de la CRD et du controller rédigées, à relire ; celles du
+relais, de l'app et du frontend restent à écrire.
 
 ## Problème et objectif
 
@@ -136,7 +137,8 @@ Hors périmètre, par décision :
 
 - **FR-10 - MUST:** Les extensions et les réglages utilisateur (`settings.json`) sont conservés sur le home de
   l'Owner, communs à toutes ses sandboxes : ils survivent à la suppression du pod. Tout le reste (répertoire de
-  données, socket IPC, bases SQLite, y compris celle que `VSCODE_PORTABLE` déplace) est propre à chaque sandbox.
+  données, socket IPC, bases SQLite, y compris celle que `VSCODE_PORTABLE` déplace) est propre à chaque sandbox,
+  sur ce même home, sous `.local/share/vanyline-vscode/sandboxes/<sandbox>`.
     - **Source:** décision du développeur, 2026-12-10 ; essai `spikes/vscode/`
     - **Verified by:** `AC-6`
 
@@ -215,11 +217,12 @@ est conservé, code-server comparant lui aussi l'`Origin`.
 
 ## Réalisation SpecDD
 
-Prévue, dans l'ordre ; rien n'est encore écrit.
+Dans l'ordre. Les points 1 à 3 sont rédigés, pas implémentés.
 
-1. Image : `toolchains/vscode/Dockerfile` et sa publication (`/.github/workflows/workflows.sdd`).
-2. CRD : `crds/src/lib.rs` (champ de `SandboxSpec`).
-3. Controller : `controller/src/sandbox.sdd` (volume et environnement).
+1. Image : `toolchains/toolchains.sdd` et sa publication (`/.github/workflows/workflows.sdd`).
+2. CRD : `crds/src/lib.sdd` (`SandboxSpec.vscode`).
+3. Controller : `controller/src/sandbox.sdd` (volume, environnement, empreinte) et `controller/src/main.sdd`
+   (`--vscode-image`).
 4. Sandbox : nouvelle spec du relais et de la session ; amendements de `sandbox/src/lib.sdd` (routes) et
    `sandbox/src/config.sdd`.
 5. App : `app/src/api/sandboxes.sdd` (champ à la création et dans la lecture).
@@ -250,8 +253,9 @@ Prévue, dans l'ordre ; rien n'est encore écrit.
 
 ## Open Issues
 
-- **OI-1 - Volume réseau:** `DEC-5` a été essayé sur un disque local. **TBD :** vérifier avec deux sandboxes sur deux
-  nœuds ; choisir où vivent les données propres à une sandbox (home, ou cache du Project, sur disque local).
+- **OI-1 - Volume réseau:** `DEC-5` a été essayé sur un disque local, et l'état propre à chaque sandbox vit sur le
+  home (décision du développeur, 2026-12-10). **TBD :** vérifier avec deux sandboxes sur deux nœuds.
+- **OI-6 - État des sandboxes supprimées:** il reste sur le home, personne ne le nettoie. **TBD.**
 - **OI-2 - Serveurs de langage:** les extensions apportent les leurs. **TBD :** faire pointer les réglages par défaut
   vers les binaires des toolchains (`rust-analyzer`, `pyright`).
 - **OI-3 - Révocation:** **TBD :** accepter l'expiration d'inactivité comme seule borne, ou ajouter une durée de vie

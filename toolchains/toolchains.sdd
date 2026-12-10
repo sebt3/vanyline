@@ -5,17 +5,20 @@ Platform: Dockerfiles OCI, build podman/docker depuis la racine du repo, publié
 Purpose:
   Contractualiser les images toolchain montées en `volumes[].image` (lecture seule, process
   non-root) dans le pod sandbox. Cette spec ne couvre, à ce jour, que l'exigence de santé du
-  code ; le reste des images (LSP, alias rustup, Volar, pyright, hadolint) est documenté par
+  code et l'image `vscode` (code-server, `/dsd/sandbox/vscode.md`) ; le reste des images (LSP, alias rustup, Volar, pyright, hadolint) est documenté par
   les commentaires de chaque Dockerfile et reste à reverse-spécifier (tâche ouverte).
 
 Owns:
   ./rust/Dockerfile
   ./rust/test-toolchain.sh
   ./rust/test-toolchain-health.sh
+  ./vscode/Dockerfile
+  ./vscode/test-toolchain-vscode.sh
 
 Can read:
   ../health/src/checks.sdd
   ../AGENTS.md
+  ../dsd/sandbox/vscode.md
 
 Must:
   Embarquer dans l'image `rust` tout ce qu'exige le check `rust-coverage` de
@@ -29,7 +32,23 @@ Must:
   (`./rust/test-toolchain.sh` doit rester vert).
   Rester sur la famille de distro de la base (trixie).
 
+  Fournir dans l'image `vscode` la release officielle autonome de code-server, extraite telle
+  quelle sous `/usr/local/lib/code-server` : monté en `/toolchains/vscode`, le binaire est
+  `/toolchains/vscode/usr/local/lib/code-server/bin/code-server`, chemin consommé par
+  `../controller/src/sandbox.sdd`.
+  Épingler la version de code-server (`ARG CODE_SERVER_VERSION`) et vérifier au build la somme
+  SHA-256 de l'archive amont (`ARG CODE_SERVER_SHA256`) ; changer de version = modifier ces deux
+  lignes. Version initiale `4.150.0`, sha256
+  `d3f85e164e984c41c763fe15583a3c12644849fa353f10a04c48e96a5a4ff210` (`linux-amd64`).
+  Bâtir l'image finale sur `debian:trixie-slim`, sans y ajouter de paquet nécessaire à
+  l'exécution : le volume est exécuté par le loader et les bibliothèques de l'image de base de
+  la sandbox, pas par ceux de cette image.
+  Publier l'image par `release.yml` sous le composant `toolchains-vscode`, au même tag et pour
+  les mêmes plateformes que les autres images toolchain.
+
 Must not:
+  Embarquer d'extension, de réglage ou de configuration code-server dans l'image `vscode`.
+  Ajouter code-server à l'image de base de la sandbox.
   Installer quoi que ce soit au runtime du pod (`rustup component add`, `cargo install`) :
   EROFS.
   Désépingler ou ignorer un échec de build (`|| true`).
@@ -44,7 +63,22 @@ Scenario: llvm_tools_presents
   When `rustup component list --installed` est exécuté
   Then `llvm-tools` (ou `llvm-tools-preview`) figure dans la liste
 
+Scenario: code_server_demarre_depuis_une_base_nue
+  Given l'image `vscode` montée en lecture seule sur `/toolchains/vscode` d'un conteneur
+    `debian:trixie-slim` sans paquet ajouté, `--read-only`, utilisateur 65534, tmpfs
+  When `/toolchains/vscode/usr/local/lib/code-server/bin/code-server --version` est exécuté avec
+    un `HOME` sur le tmpfs
+  Then la commande réussit et imprime la version épinglée
+
+Scenario: code_server_sert_sur_une_socket_unix
+  Given les mêmes conditions
+  When code-server est lancé avec `--auth none --socket <tmpfs>/cs.sock`, `--user-data-dir` et
+    `--extensions-dir` sur le tmpfs, puis `GET /healthz` est envoyé sur la socket
+  Then la réponse est 200
+
 Tasks:
+  [ ] Image `vscode` : écrire `./vscode/test-toolchain-vscode.sh` (les deux Scenarios, version
+    lue dans le Dockerfile, jamais dupliquée), puis `./vscode/Dockerfile`.
   [x] Ajouter `llvm-tools-preview` + `cargo-llvm-cov` épinglé à `./rust/Dockerfile` ;
     écrire `./rust/test-toolchain-health.sh` (mêmes conditions que `test-toolchain.sh`).
   [ ] Reverse-spécifier les images node, docker et python (et le reste de l'image rust).

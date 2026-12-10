@@ -7,7 +7,7 @@ Purpose:
   `path = "src/main.rs"`) : ce fichier ne contient AUCUNE logique de reconcile et ne construit
   aucun manifeste — il déclare l'arbre de modules du crate (@owner, @project, @sandbox,
   @application, @error — racine de binaire, pas de cible lib) et tient trois responsabilités :
-  (1) parser la configuration de démarrage (@Cli, clap derive — 16 drapeaux longs, chacun
+  (1) parser la configuration de démarrage (@Cli, clap derive — 17 drapeaux longs, chacun
   surchargeable par variable d'environnement, défauts figés à la compilation via
   `env!("CARGO_PKG_VERSION")` / `concat!`), avec un mode spécial `--crds` qui imprime les
   quatre manifests CRD sur stdout puis quitte sans jamais toucher le cluster (source de
@@ -16,7 +16,7 @@ Purpose:
   l'échec est la seule condition d'arrêt fatal du binaire (exit 1) ; (3) assembler et lancer
   les quatre reconcileurs (Owner, Project, Sandbox, Application) en parallèle dans un seul
   process (@tokio::join!), chacun avec son `Context` (les quatre partagent le même client sous
-  @Arc + images par défaut : sandbox/app composées `{repo}:{tag}`, huit images toolchain/LSP
+  @Arc + images par défaut : sandbox/app composées `{repo}:{tag}`, neuf images toolchain/LSP/vscode
   transmises verbatim). Le contrat du fichier est donc exactement : configuration, démarrage,
   câblage — la sémantique de chaque reconcileur vit dans ses specs sœurs (`owner.sdd`,
   `project.sdd`, `sandbox.sdd`, `application.sdd`, `error.sdd`, à écrire).
@@ -43,7 +43,7 @@ Structure:
   ./main.rs — quatre blocs physiques : ligne 1, exemption `cfg_attr(test, allow(...))` (seule
     ligne modifiable par /tooling.sdd pour ce fichier, ligne 21 de sa section `Can modify`) ;
     déclarations de modules privés @application/@error/@owner/@project/@sandbox (lignes 3-7) ;
-    @Cli (derive @clap::Parser, `#[command(name = "vanyline-controller")]`, 16 champs
+    @Cli (derive @clap::Parser, `#[command(name = "vanyline-controller")]`, 17 champs
     commentés) ; @main (`#[tokio::main]`, ordre strict : parse → branche `--crds` + return →
     init tracing → log de démarrage → client kube (exit 1 à l'échec) → composition des deux
     images → quatre `Context` + quatre streams `.run(...).for_each(warn)` → @tokio::join!).
@@ -56,9 +56,9 @@ Must:
   Déclarer les cinq modules privés @application, @error, @owner, @project, @sandbox :
     ./main.rs est la racine du crate binaire, aucun autre fichier ne déclare ces modules.
   Dériver @Cli de @clap::Parser avec `#[command(name = "vanyline-controller")]` et exactement
-    les 16 drapeaux listés en @Exposes, chacun avec sa variable d'env et son défaut tels
+    les 17 drapeaux listés en @Exposes, chacun avec sa variable d'env et son défaut tels
     qu'écrits (défauts = expressions compilées : `env!("CARGO_PKG_VERSION")` nue pour
-    sandbox/app, `concat!("...", "v", env!("CARGO_PKG_VERSION"))` pour les huit toolchain/LSP) ;
+    sandbox/app, `concat!("...", "v", env!("CARGO_PKG_VERSION"))` pour les neuf toolchain/LSP/vscode) ;
     la priorité flag > env > défaut est celle de clap feature `env`.
   Traiter `--crds` EN PREMIER dans @main : imprimer @vanyline_crds::crd_manifests sur stdout
     par `print!` puis `return` — avant @tracing_subscriber::fmt::try_init, avant toute
@@ -70,14 +70,14 @@ Must:
     CLI.
   Composer les images sandbox et app exactement comme `format!("{repo}:{tag}")`
     (@sandbox_image_repo + @sandbox_image_tag d'une part, @app_image_repo + @app_image_tag
-    d'autre part) et transmettre les huit chaînes toolchain/LSP sans aucune transformation.
+    d'autre part) et transmettre les neuf chaînes toolchain/LSP/vscode sans aucune transformation.
   Construire les quatre `Context` avec le MÊME client (@Arc + @Client::clone) et le câblage
     exact : @owner::Context { client } ; @project::Context { client, sandbox_image : image
     sandbox composée } ; @application::Context { client, default_image : image app composée,
     restate_image : valeur brute de `--restate-image` } ;
     @sandbox::Context { client, default_image : image sandbox composée, toolchain_image_rust,
     toolchain_image_node, toolchain_image_docker, toolchain_image_python, lsp_image_rust,
-    lsp_image_node, lsp_image_docker, lsp_image_python }.
+    lsp_image_node, lsp_image_docker, lsp_image_python, vscode_image }.
   Pour chaque reconcileur : `<module>::build_controller(client)` (watcher @Api::all
     cluster-wide, config par défaut — cf. specs sœurs), puis `.run(reconcile, error_policy,
     ctx)`, puis `.for_each` loggant chaque `Err` du flux en `warn` au message
@@ -155,6 +155,9 @@ Exposes:
       @toolchain_image_docker (sert aussi le composite hadolint de `build_sandbox_pod`)
     - @lsp_image_python : `--lsp-image-python` / `LSP_IMAGE_PYTHON` / défaut identique à
       @toolchain_image_python (sert aussi le composite pyright de `build_sandbox_pod`)
+    - @vscode_image : `--vscode-image` / `VSCODE_IMAGE` / défaut
+      `ghcr.io/sebt3/vanyline-toolchains-vscode:v<CARGO_PKG_VERSION>` — montée dans les
+      sandboxes à `spec.vscode` (./sandbox.sdd)
     - @app_image_tag : `--app-image-tag` / `APP_IMAGE_TAG` / défaut
       `env!("CARGO_PKG_VERSION")` (version nue, SANS préfixe `v`) — image du Deployment `app`
       quand `Application.spec.image` est absent
@@ -184,10 +187,10 @@ Exposes:
   Rien d'autre : aucun item `pub` dans ./main.rs.
 
 Accepts:
-  Ligne de commande : le binaire accepte exclusivement les 16 flags de @Exposes et les
+  Ligne de commande : le binaire accepte exclusivement les 17 flags de @Exposes et les
     drapeaux standards dérivés par clap (`--help`) ; AUCUN `--version` n'est généré (aucun
     attribut `version` sur @Cli). Toute autre entrée est une erreur de parse.
-  Environnement : les 15 variables `env = ...` listées ci-dessus sont lues par clap, priorité
+  Environnement : les 16 variables `env = ...` listées ci-dessus sont lues par clap, priorité
     stricte flag > variable d'env > défaut compilé. `RUST_LOG` est lue par tracing-subscriber
     (feature `env-filter`) pour filtrer les logs.
   Mode reconcile : des credentials découvrables par @kube::Client::try_default — soit le
@@ -250,6 +253,9 @@ Handles:
     accidentel documenté, non béni (cf. `[?]`)
 
 Tasks:
+  [ ] Drapeau `--vscode-image` (`/dsd/sandbox/vscode.md#FR-2`) : tests étendus
+    `cli_defauts_compiles_sans_env` et `cli_aide_liste_les_dix_sept_drapeaux`, puis le champ
+    et son câblage dans @sandbox::Context (avec la tâche VS Code de ./sandbox.sdd).
   [ ] `--restate-image` / `RESTATE_IMAGE` : défaut `:latest` (revue 2026-10-14) — épingler un
     tag (ou digest) ; le moteur de workflow ne doit pas dériver à un redémarrage du controller.
     — DÉCIDÉ 2026-10-14 (Sébastien) : tag épinglé `1.7.13` (version validée sur le cluster de
@@ -357,13 +363,14 @@ Scenario: crds_sort_avant_tracing_et_client_kube
 
 Scenario: cli_defauts_compiles_sans_env
   Given @Cli visé par @Cli::try_parse_from avec le seul argv `["vanyline-controller"]`, dans un
-    environnement où les quinze variables d'env du controller sont absentes
+    environnement où les seize variables d'env du controller sont absentes
   When le parse réussit
   Then `crds` est `false`, `sandbox_image_tag` et `app_image_tag` valent
     `env!("CARGO_PKG_VERSION")` (version nue), `sandbox_image_repo` vaut
     `ghcr.io/sebt3/vanyline-sandbox`, `app_image_repo` vaut `ghcr.io/sebt3/vanyline-app`,
     `restate_image` vaut exactement `docker.restate.dev/restatedev/restate:1.7.13` (tag
-    épinglé, jamais `:latest`), et chacune des huit images toolchain/LSP vaut exactement son
+    épinglé, jamais `:latest`), `vscode_image` vaut
+    `ghcr.io/sebt3/vanyline-toolchains-vscode:v<CARGO_PKG_VERSION>`, et chacune des huit images toolchain/LSP vaut exactement son
     défaut `concat!` (`ghcr.io/sebt3/vanyline-toolchains-rust:v<CARGO_PKG_VERSION>`, idem
     node/docker/python, et les quatre LSP égales à leurs homonymes toolchain) — test unitaire,
     sans cluster
@@ -389,12 +396,12 @@ Scenario: cli_drapeau_inconnu_exit_2
   Then le code de sortie est 2 (erreur de parse clap par défaut), l'usage est écrit sur stderr,
     et AUCUN log de démarrage ni tentative de construction de client kube n'apparaît
 
-Scenario: cli_aide_liste_les_seize_drapeaux
+Scenario: cli_aide_liste_les_dix_sept_drapeaux
   Given le binaire `vanyline-controller`
   When il est invoqué avec `--help`
-  Then le code de sortie est 0 et stdout énumère les seize flags longs (`--crds`,
+  Then le code de sortie est 0 et stdout énumère les dix-sept flags longs (`--crds`,
     `--sandbox-image-tag`, `--sandbox-image-repo`, les quatre `--toolchain-image-*`, les
-    quatre `--lsp-image-*`, `--app-image-tag`, `--app-image-repo`, `--restate-image`, `--sa-issuer`, `--ops-allowed-namespaces`) sous le
+    quatre `--lsp-image-*`, `--vscode-image`, `--app-image-tag`, `--app-image-repo`, `--restate-image`, `--sa-issuer`, `--ops-allowed-namespaces`) sous le
     nom de commande `vanyline-controller`
 
 Scenario: cli_version_absente_rejelee
