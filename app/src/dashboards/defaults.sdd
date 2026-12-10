@@ -46,6 +46,9 @@ Structure:
   d'écriture n'est jamais appelé sur un défaut.
 
 Must:
+  Implémenter `miryad_core::dashboards::DashboardDefaults` (2026-12-10) : `default_for(screen)` lit l'écran par
+    `./screen.sdd` et rend le défaut de sa forme (`home`, `project/<id>`, `sandbox/<id>`), un `DashboardDef` de la
+    crate (titre, grille, widgets) ; `None` pour une chaîne illisible.
   Donner à l'écran projet le widget `sandboxes` (création, ouverture de l'IDE, étape « clone
     en cours ») et à l'écran sandbox le widget `runs` : ce sont des comportements des écrans
     actuels, que `AC-7` conserve.
@@ -85,6 +88,8 @@ Depends on:
   ./model.sdd, ./registry.sdd — types et known().
 
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : tests, puis passer `defaults.rs` sur le trait et les types de la crate ; la
+    composition des trois tableaux ne change pas.
   [x] `defaults.rs` : ajouter `sandboxes` au défaut projet et `runs` au défaut sandbox ; les
     deux Scenarios restent verts (noms et ordre du tableau Structure).
 

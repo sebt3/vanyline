@@ -1,174 +1,76 @@
-Spec: Resolve — résolution du tableau effectif d'un écran
+Spec: Resolve — route de résolution du tableau effectif d'un écran
 
-Platform: Rust/vanyline-app/bin — axum (handler monté par `../../api/mod.rs`), SeaORM
+Platform: Rust/vanyline-app/bin — axum (handler monté par `../api/mod.rs`), miryad-core 0.5, SeaORM
 
 Purpose:
-  La SEULE route HTTP propre à la Solution (`dsd/app/dashboards.md` `FR-2`, `DEC-5`) :
-  `GET /api/dashboards/resolve?scope=&project=&sandbox=` rend le tableau EFFECTIF de
-  l'écran et son origine. Tout le CRUD passe par l'API générique des ressources
-  (`../db/entities/dashboards.sdd`, `DEC-3`) — cette route lit, n'écrit jamais.
-  Résolution = « personnalisation de l'appelant pour CET écran, sinon le défaut livré »
-  (`FR-2`, `AC-2`). Fichier neuf, conception.
+  La seule route HTTP propre aux tableaux (`dsd/app/dashboards.md#FR-2`, `DEC-5`) :
+  `GET /api/dashboards/resolve?scope=&project=&sandbox=`. Elle traduit les NOMS que le navigateur connaît en la
+  chaîne `screen` de la crate, sous l'identité de l'appelant, puis appelle `miryad_core::dashboards::resolve`.
 
 Owns:
   ./resolve.rs
 
 References:
-  /dsd/app/dashboards.md — `FR-2`, `FR-11`, `DEC-5`, `AC-2`, `AC-3`
-  ./defaults.sdd — le défaut de l'écran ; ./model.sdd — la forme rendue
-  ../db/entities/dashboards.sdd — la table des personnalisations (lecture seule ici)
-  ../../api/mod.sdd — montage de la route (`/dashboards/resolve` sous le `@nest("/api", …)`)
-  ../auth/mod.sdd — @AuthUser (identité de l'appelant)
+  /dsd/app/dashboards.md — `FR-2`, `FR-11`, `DEC-5`, `DEC-8`, `AC-2`, `AC-3`
+  ./screen.sdd ./defaults.sdd
+  ../api/mod.sdd — montage ; ../db/entities/projects.sdd, ../db/entities/sandboxes.sdd — traduction des noms
+  miryad-core `src/dashboards/resolve.sdd`
 
 Exposes:
-  @handler_resolve — `pub async fn(@AuthUser, @Query<@ResolveQuery>, @State<@AppState>) ->
-    `Result<@Json<@Resolved>, @AppError>`` monté par `../../api/mod.rs` sur
-    `GET /dashboards/resolve`.
-  @ResolveQuery — { @scope: `String`, `#[serde(default)]` @project: `Option<String>`,
-    `#[serde(default)]` @sandbox: `Option<String>` } (les paramètres absents valent `None` ;
-    `scope` absent → 400 par la désérialisation axum, hors contrat de marqueur ici).
-  @Resolved — la réponse, déclarée par `./model.sdd` (`@Resolved`, `@DashboardView`,
-    `@Origin`) : `{"origin": "default" | "custom", "dashboard": {…}}` — `dashboard.id` : l'id
-    de la ligne pour `custom`, `null` pour `default` ; le `dashboard` porte `scope`,
-    `project` et `sandbox` (NOMS) de l'ÉCRAN résolu, pas du JSON stocké.
-  @validate_definition — importée de `./mod.sdd` (`pub(crate)`-accessible) : le garde-fou
-    `FR-3` PARTAGÉ — appelée ici en défense en profondeur à la lecture d'une ligne
-    stockée ; la garde d'écriture contractuelle est le hook de
-    `../db/entities/dashboards.sdd`. Erreurs : `(code, message)` avec les marqueurs
-    `VNL-APP-DSH-001`..`006` (table dans la spec de l'entité — l'entité les publie, ici on
-    les rend tels quels).
+  @handler_resolve — `pub async fn(AuthUser, Query<ResolveQuery>, State<AppState>) -> Result<Json<Resolved>, AppError>`.
+  @ResolveQuery — { scope: `String`, project: `Option<String>`, sandbox: `Option<String>` }.
+  La réponse est le `Resolved` de la crate : `{"origin": "default"|"custom", "dashboard": {id, screen, kind, title,
+    layout, widgets}}`.
 
 Accepts:
-  - Écran accueil : `scope=home`, `project` et `sandbox` IGNORÉS si présents (pas d'erreur —
-    le frontend n'en envoie pas).
-  - Écran projet : `scope=project` + `project` non vide, nom d'un projet de l'appelant ;
-    `sandbox` ignoré. Paramètre absent, vide ou projet inconnu de l'appelant →
-    `VNL-APP-DSH-010` (jamais un défaut à la place).
-  - Écran sandbox : `scope=sandbox` + `sandbox` non vide, nom d'une sandbox de l'appelant ;
-    `project` ignoré : la vue d'ensemble est celle du PROJET de la sandbox, déduit d'elle.
-    Sandbox absente, vide ou inconnue de l'appelant → `VNL-APP-DSH-010`. Le « nom » d'une
-    sandbox est son nom K8s (`cr_name`, `metadata.name` de la CR, composite avec le projet, unique
-    par propriétaire), celui des identifiants `H_sandbox_<owner>_<nom>` : jamais le nom affiché
-    (`name`, unique par projet seulement), donc jamais ambigu.
-  - `scope` inconnu (`"global"`, casse fausse) → `VNL-APP-DSH-010`.
+  `scope=home` (autres paramètres ignorés) → écran `home`.
+  `scope=project&project=<nom>` → `project/<id>` du projet de l'appelant.
+  `scope=sandbox&sandbox=<nom K8s>` → `sandbox/<id du projet de cette sandbox>`.
+  Scope inconnu, paramètre absent ou vide, projet ou sandbox inconnu de l'appelant : `VNL-APP-DSH-010`.
 
 Returns:
-  - Personnalisation trouvée (ligne `kind=custom` de l'appelant sur cet écran) → `origin:
-    "custom"`, définition de la colonne JSON, `id` = id de ligne.
-  - Aucune → `origin: "default"`, définition de `./defaults.sdd`, `id: null`.
-  - Les deux branches rendent 200 ; la résolution ne 404 JAMAIS (`AC-2` : le défaut est
-    toujours là). Un ligne stockée illisible (corruption, définition écrite par une app
-    plus récente hors bornes) → erreur `VNL-APP-DSH-00X` de `@validate_definition` (500
-    avec marqueur, journalisée @tracing::error) — Jamais un retour silencieux au défaut :
-    la corruption se voit.
+  200 dans les deux origines ; la résolution ne rend jamais 404.
 
 Raises:
-  - @AppError::Forbidden/401 par @AuthUser hors session (contrat `../auth`, pas ici).
-  - @AppError::DashboardScreenInvalid `VNL-APP-DSH-010` (400) : scope inconnu, écran impossible,
-    projet ou sandbox inconnu de l'appelant.
-  - @AppError::InternalError `VNL-APP-DSH-008` (500) : défaut livré absent ou illisible (faute
-    du serveur, jamais de la requête).
-  - @AppError::InternalError (500) : `DbErr` par `?` (`VNL-DB-006` de `../../error.sdd`) ;
-    définition stockée invalide → marqueur `VNL-APP-DSH-001..006` embarqué dans le message.
-
-Handles:
-  - Traduction des noms en identifiants sous l'identité de l'appelant : le projet par
-    `vanyline_projects` (nom, owner), la sandbox par `vanyline_sandboxes` (nom, owner) puis
-    son projet. Requête exacte (SeaORM) : `owner_id = appelant AND scope = s AND kind =
-    'custom' AND project_id ≡ p` où `≡` est la comparaison NULL-safe du scope (home :
-    `project_id` NULL ; project et sandbox : `project_id = <projet de l'écran>`) — deux
-    branches `IS NULL`/`EQ`, équivalentes sur les deux moteurs. La colonne `sandbox_id` de la
-    ligne n'est JAMAIS un critère de résolution (elle n'est qu'une information).
-  - Le `dashboard` rendu pour `custom` porte, dans `sandbox`, le NOM de la sandbox demandée
-    (l'écran résolu), pas celui de `sandbox_id`.
-  - Ligne `complementary` JAMAIS sollicitée ici : un tableau complémentaire s'ouvre par
-    l'API générique (le widget `dashboards` le liste, `FR-5`) — `resolve` ne connaît que
-    `custom` et le défaut.
+  @AppError::DashboardScreenInvalid `VNL-APP-DSH-010` (400).
+  @AppError::InternalError (500) citant le code `MRD-DASHBOARDS-NNN` : défaut absent (`010`), ligne stockée
+    devenue invalide (`001` à `009`). Jamais un repli silencieux sur le défaut.
 
 Must:
-  Résoudre sur l'identité de l'APPELANT (@AuthUser → `miryad_users.id`), jamais sur un
-    `owner_id` de requête (`Sécurité` du DSD).
-  Utiliser `@validate_definition` en lecture d'une ligne trouvée, avec journalisation
-    @tracing::error! du marqueur (la corruption n'est pas silencieuse).
-  Rendre la définition du défaut par `./defaults.sdd::default_for` — aucune copie de
-    composition ici. Un scope sans défaut est `VNL-APP-DSH-008` (500, journalisé), pas 010.
-  Ne jamais rendre un identifiant interne (id de projet, de sandbox) : l'écran se décrit par
-    ses noms.
-  Traiter l'absence de personnalisation comme le CHEMIN NORMAL (test dédié, pas un
-    sous-produit du test de présence).
+  Résoudre sur l'identité de l'appelant, jamais sur un `owner_id` de requête.
+  Vérifier que le projet ou la sandbox nommés sont ceux de l'appelant AVANT d'appeler la crate.
 
 Must not:
-  Écrire quoi que ce soit (aucun insert de personnalisation « au premier passage ») :
-    `resolve` est lecture seule (`DEC-5`).
-  Exposer une ligne d'un autre utilisateur, y compris pour un même Owner (pas de
-    shared dashboard, `DEC-4`) — le filtre owner_id n'est pas optionnel.
-  Trier, fusionner ou compléter une personnalisation avec le défaut (`FR-2` : « la
-    personnalisation SI ELLE EXISTE, sinon le défaut » — tout ou rien).
+  Écrire ; fusionner une personnalisation avec le défaut ; rendre un tableau `complementary`.
 
-Scenario: sans personnalisation le défaut est rendu avec l'origine default
-  Given une base migrée sans aucune ligne `dashboards` pour l'appelant
-  When `GET /api/dashboards/resolve?scope=project&project=…` (projet existant de l'appelant)
-  Then 200 `{"origin":"default","dashboard":…}` et le `dashboard` est celui de
-    `defaults.sdd` (widgets et ids stables), `id` null
+Scenario: sans personnalisation, le défaut
+  Given un projet de l'appelant sans ligne `dashboards`
+  When l'écran projet est résolu
+  Then 200, `origin: "default"`, `dashboard.id` nul, `screen` = `project/<id>`
 
 Scenario: la personnalisation de l'appelant prime
-  Given une ligne `kind=custom, scope=project` sur le projet « p1 » de l'appelant (insert
-    via l'entité, hook exercé)
-  When la résolution du même écran est demandée
-  Then 200 `origin:"custom"`, `dashboard.id` = id de la ligne, widgets = ceux stockés
-    (aucun widget du défaut ajouté)
-
-Scenario: la personnalisation d'un autre utilisateur ne filtre pas
-  Given la même ligne, créée par un AUTRE utilisateur sur le même projet
-  When l'appelant résout l'écran
-  Then `origin:"default"` — la ligne d'autrui est invisible (filtre owner, `AC-6` inverse)
-
-Scenario: rendre les défauts revient au défaut
-  Given l'écran personnalisé comme ci-dessus
-  When la ligne est supprimée par l'API générique (DELETE ressource, comme le fait le
-    bouton « rendre les défauts »)
-  Then la résolution suivante rend `origin:"default"` (`AC-3`, bout en bout)
+  Given une ligne `custom` de l'appelant sur `project/<id>`
+  When l'écran est résolu
+  Then `origin: "custom"` et ses widgets seuls
 
 Scenario: la vue de sandbox est celle du projet
-  Given une personnalisation `scope=sandbox` du projet « p1 », écrite depuis la sandbox
-    « s1 », et une seconde sandbox « s2 » du même projet
-  When l'écran sandbox est résolu pour « s2 »
-  Then `origin:"custom"` : la personnalisation du projet s'applique à toutes ses sandboxes ;
-    `dashboard.sandbox` vaut « s2 », `project` vaut « p1 »
+  Given une ligne `custom` sur `sandbox/<id>` et deux sandboxes de ce projet
+  When chacune est résolue
+  Then les deux rendent la même personnalisation
 
-Scenario: écran impossible et scope inconnu refusent 010
-  Given `scope=project` sans `project`, `scope=project` sur un projet inconnu de l'appelant,
-    `scope=sandbox` sur une sandbox d'un autre utilisateur, et `scope=global`
-  When les quatre résolutions sont demandées
-  Then les quatre rendent 400 avec le marqueur `VNL-APP-DSH-010` — jamais le défaut accueil
-    en repli, jamais la confirmation qu'une ressource d'autrui existe
+Scenario: la personnalisation d'autrui est invisible
+  Given la même ligne appartenant à un autre utilisateur
+  When l'appelant résout l'écran
+  Then `origin: "default"`
 
-Scenario: un défaut livré absent est une faute du serveur
-  Given un scope sans défaut (cas de test, aucun scope livré n'en manque)
-  When le défaut est demandé à la résolution
-  Then 500 avec le marqueur `VNL-APP-DSH-008` journalisé en error
-
-Scenario: une ligne stockée corrompue est visible, pas silencieuse
-  Given une ligne `custom` insérée en contournant le hook (SQL brut de test) dont la
-    `def` dépasse 24 widgets
-  When l'écran est résolu
-  Then la réponse porte `VNL-APP-DSH-001` (jamais un repli `default` silencieux) et un
-    @tracing::error! est journalisé
+Scenario: écran impossible
+  Given `scope=project` sans projet, un projet d'autrui, une sandbox d'autrui, `scope=global`
+  When les quatre sont demandés
+  Then 400 `VNL-APP-DSH-010` à chaque fois, sans révéler qu'une ressource d'autrui existe
 
 Depends on:
-  @axum (@Query, @Json), @crate::AppState (db via @MiryadAuthState), @AuthUser
-    (`../auth`), ./model.sdd, ./defaults.sdd, ../db/entities/dashboards.rs (Entity,
-    Column), ../db/entities/projects.sdd et ../db/entities/sandboxes.sdd (traduction des
-    noms d'écran en identifiants, lecture seule), ../../error.sdd (@AppError).
+  @axum, @sea_orm, AuthUser, miryad-core (`dashboards::resolve`), ./screen.rs, ../error.rs.
 
 Tasks:
-  [x] Le Scenario « rendre les défauts revient au défaut » supprime en test par
-    `Entity::delete_by_id` au lieu du DELETE de l'API générique que dit son `When`
-    (validator G4, 2026-11-13) — le Then est asserté, le bout-en-bout strict (voie
-    `rest::core::delete`) reste à faire.
-  [x] `resolve.rs` : traduction nom → identifiant (projet, sandbox → projet), requête par
-    `project_id`, `AppError::DashboardScreenInvalid` (`010`) à la place de l'`InternalError`
-    de `008`, types de réponse importés de `./model.rs`.
-
-Done when:
-  Les huit Scenarios ont leurs tests DB réels (`real_db`, deux identités) et passent.
+  [ ] Montée 0.5.0 (2026-12-10) : tests des Scenario, puis réécrire `resolve.rs` sur la crate. La réponse change de
+    forme : `screen` remplace `scope`, `project` et `sandbox`.

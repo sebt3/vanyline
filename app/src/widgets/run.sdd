@@ -1,135 +1,81 @@
 Spec: Run — route d'exécution d'un widget scripté
 
-Platform: Rust/vanyline-app/bin — axum (handler monté par `../api/mod.rs`), SeaORM
+Platform: Rust/vanyline-app/bin — axum (handler monté par `../api/mod.rs`), miryad-core 0.5, SeaORM
 
 Purpose:
-  La route `POST /api/widgets/run` (`dsd/app/widgets.md` `FR-2`, `FR-3`, `FR-4`, `FR-6`, `FR-7`,
-  `FR-10`) : elle désigne un widget scripté par son tableau et son identifiant, relit son script
-  dans la définition de l'utilisateur authentifié, le fait exécuter dans le contexte de l'écran,
-  valide la sortie, passe par le cache et rend une réponse « prête » ou « en échec ». Le client
-  ne fournit jamais de script (`DEC-6`).
+  `POST /api/widgets/run` (`dsd/app/widgets.md#FR-2`, `FR-10`, `DEC-6`) : détermine le contexte de script de l'écran
+  sous l'identité de l'appelant, puis délègue à `WidgetService::execute` de la crate, qui relit le script dans la
+  définition stockée, l'exécute, valide la sortie et la met en cache.
 
 Owns:
   ./run.rs
 
 References:
   /dsd/app/widgets.md — `FR-2` à `FR-7`, `FR-10`, `DEC-6`
-  ./model.sdd — requête, réponse, marqueurs
-  ./runtime.sdd — @WidgetService, @ScriptExecutor
-  ./output.sdd — @validate_output ; ./cache.sdd — @WidgetCache
-  ../db/entities/dashboards.sdd — la ligne du tableau (lecture seule ici)
-  ../dashboards/model.sdd — @DashboardDef, @Scope
-  ../../api/mod.sdd — montage (`POST /widgets/run` sous le `@nest("/api", …)`)
-  ../auth/mod.sdd — @AuthUser
+  ./model.sdd — requête et réponse ; ./runtime.sdd — @WidgetRuntime
+  ../dashboards/screen.sdd — lecture de l'écran du tableau
+  ../sessions/host.sdd — formes `H_project_<nom>`, `H_sandbox_<owner>_<nom>`
 
 Exposes:
-  @handler_run — `pub async fn(@AuthUser, @State<@AppState>, @Json<@RunRequest>) ->
-    Result<@Json<@RunResponse>, @AppError>`.
+  @handler_run — `pub async fn(AuthUser, State<AppState>, Json<RunRequest>) -> Result<Json<RunResponse>, AppError>`.
 
 Accepts:
-  @RunRequest { dashboard, widget, refresh?, sandbox? } (`./model.sdd`) ; tout autre champ, `script`
-    compris, est ignoré.
+  @RunRequest `{ dashboard, widget, refresh?, sandbox? }` ; tout autre champ, `script` compris, est ignoré.
 
 Returns:
-  200 @RunResponse::Ready — la sortie validée, `computed_at`, `duration_ms`, `cached` ;
-  200 @RunResponse::Failed — un script en échec, des plafonds atteints, une sortie hors contrat,
-    des droits refusés, une panne interne (marqueurs `003`..`008`, `010`) ; jamais mis en cache.
+  200 `ready` — sortie, `computed_at`, `duration_ms`, `cached` (le `WidgetRun` de la crate).
+  200 `failed` — `{code, message}` repris tels quels de la crate (`MRD-DASHBOARDS-007`, `017` à `022`, `024`) ;
+    jamais mis en cache.
 
 Raises:
-  @AppError::WidgetNotFound (404, `VNL-APP-WDG-001`) : tableau absent ou d'un autre utilisateur,
-    widget absent ou dont le type n'est pas `scripted` — aucune distinction.
-  @AppError::WidgetContextUnsupported (422, `VNL-APP-WDG-002`) : contexte d'écran impossible à
-    nommer — tableau `sandbox` sans `sandbox` dans la requête, projet du tableau disparu, ou
-    appelant sans owner lié.
-  Erreur d'authentification par @AuthUser hors session (contrat `../auth`).
+  @AppError::WidgetNotFound (404, `VNL-APP-WDG-001`) : la crate rend `016` (tableau absent ou d'autrui, widget absent
+    ou non scripté, sans distinction).
+  @AppError::WidgetContextUnsupported (422, `VNL-APP-WDG-002`) : écran illisible, projet disparu ou d'autrui,
+    écran `sandbox` sans `sandbox` dans la requête, sandbox qui n'est pas de ce projet, appelant sans Owner lié.
+  @AppError::InternalError (500) : panne de base.
 
 Handles:
-  Identité de l'appelant relue par `miryad_core::users::resolve_user` (jamais un identifiant de
-    requête). Le tableau est relu avec `owner_id = appelant`.
-  Contexte : écran `home` → `G_home` ; écran `project` → `H_project_<nom>` (nom du projet du
-    tableau, relu dans `vanyline_projects` avec `owner_id = appelant`) ; écran `sandbox` →
-    `H_sandbox_<owner>_<sandbox>` (`<owner>` = l'owner K8s lié à l'appelant par
-    `vanyline_owner_links`, `<sandbox>` = le champ `sandbox` de la requête) ; formes de
-    `../sessions/host.sdd`. Les droits des écrans `H_…` sont ceux des types `G_project` /
-    `G_sandbox` (`../sessions/catalog.sdd`) que l'hôte rend (`script_grants`, miryad-core#70) ;
-    l'hôte revérifie la visibilité du contexte pour l'appelant (lien d'owner, entité K8s).
-  Clé de cache : @CacheKey (sujet authentifié, contexte, tableau, widget, empreinte du texte du script). `ttl_secs` de
-    la `config` du widget, `3600` par défaut.
-  Une définition stockée illisible ou dont la `config` du widget n'a pas de script →
-    `Failed` `010` journalisé ; jamais un défaut silencieux.
-  Abandon du client (connexion fermée, bouton d'interruption) : l'attente
-    prend fin ; le jeton d'annulation de l'exécution (`ScriptRunner::run_cancellable`,
-    miryad-core#71) appartient au cache, qui l'annule quand le DERNIER demandeur a abandonné —
-    le script s'arrête alors entre deux opérations, aucune entrée n'est écrite (`./cache.sdd`).
+  L'écran est lu sur la ligne du tableau, filtrée sur `owner_id` = appelant ; ligne introuvable : 404.
+  Contexte : `home` → `G_home` ; `project/<id>` → `H_project_<nom>` ; `sandbox/<id>` → `H_sandbox_<owner>_<sandbox>`,
+    où `<owner>` est l'Owner lié à l'appelant et `<sandbox>` le champ de la requête, vérifié comme sandbox de ce projet.
+  L'abandon de la requête abandonne l'attente ; la crate annule l'exécution quand le dernier demandeur est parti.
+  `Cancelled` (`023`) n'est jamais rendue.
 
 Must:
-  Relire le script dans la définition de l'utilisateur authentifié, jamais dans la requête.
-  Exécuter par @WidgetService (donc par la couture @ScriptExecutor), valider la sortie par
-    @validate_output (`007` si refusée), mettre en cache par @WidgetCache.
-  Ne rendre aucun contenu de script, de jeton ni d'URL dans un message ni dans un log.
+  Passer à la crate un `WidgetViewer { owner_id, subject }` tiré de la session authentifiée.
+  Ne rendre ni source de script, ni jeton, ni URL.
 
 Must not:
-  Écrire en base, modifier un tableau, ou exposer l'identifiant interne d'un autre utilisateur.
-  Accepter un script, un contexte ou un nom d'utilisateur de la requête.
+  Accepter un script, un contexte ou un nom d'utilisateur de la requête ; écrire en base.
 
-Scenario: un widget scripté d'un tableau d'accueil rend une sortie prête, puis le cache
-  Given une ligne `custom` d'accueil de l'appelant portant un widget `scripted` et un exécuteur
-    factice qui rend un `bar` valide
-  When la route est appelée deux fois
-  Then les deux réponses sont `ready` avec la même sortie, `cached` faux puis vrai, et l'exécuteur
-    n'est appelé qu'une fois
+Scenario: exécution puis cache
+  Given un tableau d'accueil de l'appelant avec un widget scripté et un exécuteur factice rendant un `bar` valide
+  When la route est appelée deux fois, puis avec `refresh: true`
+  Then `ready` à chaque fois, `cached` faux, vrai, faux ; l'exécuteur est appelé deux fois
 
-Scenario: actualiser relance
-  Given le même état et `refresh: true` dans la seconde requête
-  When la route est appelée deux fois
-  Then l'exécuteur est appelé deux fois
-
-Scenario: le script de la requête est ignoré
-  Given une requête portant un champ `script` différent de celui de la définition
+Scenario: les écrans projet et sandbox ont leur contexte
+  Given un tableau `project/<id de web>` puis un tableau `sandbox/<id de web>` avec `sandbox: "dev"`
   When la route est appelée
-  Then l'exécuteur reçoit le script de la définition
+  Then les contextes capturés sont `H_project_web` puis `H_sandbox_<owner lié>_dev`
 
-Scenario: le tableau ou le widget d'autrui est introuvable
-  Given le tableau d'un autre utilisateur, un identifiant de widget absent, et un widget qui n'est
-    pas `scripted`
-  When la route est appelée pour chacun
-  Then les trois rendent 404 `VNL-APP-WDG-001`
+Scenario: le tableau d'autrui est introuvable
+  Given le tableau d'un autre utilisateur, un widget absent, un widget non scripté
+  When la route est appelée
+  Then 404 `VNL-APP-WDG-001` à chaque fois
 
-Scenario: les écrans projet et sandbox s'exécutent dans leur contexte `H_…`
-  Given un tableau de l'appelant d'écran `project` du projet « web », puis un d'écran `sandbox`
-    avec `sandbox: "dev"` dans la requête, et un exécuteur factice qui capture le contexte
-  When la route est appelée pour chacun
-  Then le contexte capturé est `H_project_web`, puis `H_sandbox_<owner lié>_dev`
+Scenario: un contexte impossible est refusé
+  Given un écran sandbox sans `sandbox`, avec la sandbox d'un autre projet, et un écran de projet appartenant à autrui
+  When la route est appelée
+  Then 422 `VNL-APP-WDG-002`, l'exécuteur n'est jamais appelé
 
-Scenario: un contexte d'écran impossible à nommer est refusé
-  Given un tableau d'écran `sandbox` appelé sans `sandbox`, un tableau de projet dont le projet
-    est supprimé, et un appelant sans owner lié sur un écran `sandbox`
-  When la route est appelée pour chacun
-  Then 422 `VNL-APP-WDG-002` à chaque fois
-
-Scenario: l'abandon du seul client annule l'exécution
-  Given un exécuteur factice lent qui observe son jeton d'annulation
-  When le client abandonne la requête pendant l'exécution
-  Then le jeton est annulé, l'exécuteur s'arrête, et le cache ne contient aucune entrée
-
-Scenario: deux contextes d'un même tableau ne partagent pas le cache
-  Given un tableau d'écran `sandbox` ouvert avec `sandbox: "dev"` puis `"web"`
-  When la route est appelée pour chacun
-  Then l'exécuteur est appelé deux fois, avec deux contextes distincts
-
-Scenario: un script en échec et une sortie hors contrat sont rendus en échec, sans cache
-  Given un exécuteur qui rend l'erreur `003`, puis un autre qui rend `{type: "markdown", config: {}}`
-  When la route est appelée dans chaque cas, puis de nouveau
-  Then les réponses sont `failed` avec `003` puis `007`, et l'exécuteur est rappelé à chaque fois
+Scenario: une sortie hors contrat est un échec, sans cache
+  Given un exécuteur qui rend `{type: "markdown", config: {}}`
+  When la route est appelée deux fois
+  Then `failed` avec un code `MRD-DASHBOARDS-021`, l'exécuteur est appelé deux fois
 
 Depends on:
-  @axum, @sea_orm, @AuthUser, ./model.rs, ./runtime.rs, ./output.rs, ./cache.rs,
-  ../db/entities/dashboards.rs, ../dashboards/model.rs, ../../error.sdd.
+  @axum, @sea_orm, AuthUser, miryad-core (`dashboards::scripted`), ./model.rs, ./runtime.rs,
+  ../dashboards/screen.rs, ../error.rs.
 
 Tasks:
-  [x] `run.rs` : @handler_run et ses tests (exécuteur factice ; base réelle `real_db`).
-  [x] Lot 2 (miryad-core 0.4.0, #70/#71) : les écrans projet et sandbox s'exécutent dans leur
-    `H_…`, l'abandon annule le jeton ; Scenarios ci-dessus.
-
-Done when:
-  Les neuf Scenarios ont leurs tests ; la route ne lit jamais le script dans la requête (grep).
+  [ ] Montée 0.5.0 (2026-12-10) : tests des Scenario, puis réécrire `run.rs` sur le service de la crate.

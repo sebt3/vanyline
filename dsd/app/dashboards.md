@@ -12,6 +12,10 @@ rendu. Les widgets **scripté** (exécution, sécurité) relèvent de `app/widge
 
 Elle réalise `app#BO-4`, `app#BR-5`, `app#BR-6`, `app#FR-2`, `app#FR-3`, `app#DEC-5` et `app#DEC-8`.
 
+**Amendement du 2026-12-10 :** le moteur côté serveur (modèle, registre, validation, stockage, résolution, widget
+scripté) est livré par miryad-core 0.5.0 (`miryad-core/dashboards`), reprise du noyau écrit ici. Cette Solution garde les
+types de domaine, les tableaux par défaut, la forme des écrans, la route de résolution et tout le rendu (`DEC-8`).
+
 ## Problème et objectif
 
 Les écrans actuels (`frontend/src/components/dashboards/HomeDashboard.vue`, `ProjectDashboard.vue`, la vue d'ensemble de
@@ -83,18 +87,18 @@ Hors périmètre :
   génériques (`bar`, `pie`, `timeseries`, `markdown`, `mermaid`, `scripted`) — **ne dépend d'aucun widget de domaine** (projets, sandboxes,
   workflows, runs, santé du code, chat) : les widgets de domaine s'y **enregistrent**, le noyau ne les importe pas. Le registre est le seul
   point où les deux se rencontrent. Cette frontière rend possible, sans réécriture, la reprise du noyau par un autre consommateur (un autre
-  composant du projet, ou son extraction en bibliothèque) ; elle n'est pas, ici, une décision d'extraire. **Limite connue :** le contexte d'un
-  écran est aujourd'hui typé domaine (`project`, `sandbox`) ; le généraliser (table nommée) est à faire à l'extraction, pas avant.
-    - **Source:** décision du développeur principal, 2026-11-18
+  composant du projet, ou son extraction en bibliothèque). **Extraction faite le 2026-12-10 pour la partie serveur**
+  (`DEC-8`) : la crate ne connaît d'un écran qu'une chaîne opaque. La frontière reste exigée du frontend.
+    - **Source:** décision du développeur principal, 2026-11-18 ; `miryad-core/dashboards#DEC-1`
 
 ## Exigences fonctionnelles
 
-- **FR-1 - MUST:** Un tableau est `{id, scope, kind, project?, title, layout, widgets[]}` : `scope` ∈ `home`, `project`, `sandbox` ;
+- **FR-1 - MUST:** Un tableau est `{id, screen, kind, title, layout, widgets[]}`, forme de miryad-core. `screen` est
+  construit par `app` : `home`, `project/<id du projet>`, `sandbox/<id du projet>` ;
   `kind` ∈ `default`, `custom`, `complementary`, `ephemeral` ; un widget est `{id, type, config, x, y, w, h}` sur une grille de
-  12 colonnes, toujours (`layout.columns` vaut 12) ; `config` est un objet JSON validé par le type (`FR-4`). Pour les scopes
-  `project` et `sandbox`, `project` désigne le projet de l'écran : la personnalisation de la vue d'ensemble de sandbox est
-  celle du **projet**, partagée par ses sandboxes (`app#BR-6`). Une personnalisation de scope `sandbox` retient en plus, à
-  titre d'information, la sandbox depuis laquelle elle a été écrite (`sandbox?`, vide quand cette sandbox est supprimée).
+  12 colonnes, toujours (`layout.columns` vaut 12) ; `config` est un objet JSON validé par le type (`FR-4`). La
+  personnalisation de la vue d'ensemble de sandbox est celle du **projet**, partagée par ses sandboxes (`app#BR-6`) : son
+  écran porte l'identifiant du projet, la sandbox affichée vient de la route.
     - **Source:** `app#Glossaire` (tableau de bord, widget)
     - **Verified by:** `AC-1`
 
@@ -107,7 +111,7 @@ Hors périmètre :
 
 - **FR-3 - MUST:** Une définition est bornée et validée à l'écriture : au plus 24 widgets, au plus 64 Kio sérialisée, types
   connus du registre, `x`, `y`, `w`, `h` entiers dans la grille, identifiants de widget uniques dans le tableau. Une définition
-  invalide est refusée avec `VNL-APP-DSH-*`, jamais corrigée en silence.
+  invalide est refusée avec `MRD-DASHBOARDS-*` (crate), jamais corrigée en silence.
     - **Source:** `app#BR-5` ; ASSUMPTION : bornes à ajuster à l'usage
     - **Verified by:** `AC-4`
 
@@ -155,8 +159,8 @@ Hors périmètre :
     - **Source:** `frontend/src/components/dashboards/dashboards.sdd`, `Must`
     - **Verified by:** `AC-7`
 
-- **FR-11 - MUST:** Les erreurs propres à cette Solution portent un identifiant `VNL-APP-DSH-NNN` (définition invalide, type
-  inconnu, tableau introuvable, écran sans défaut).
+- **FR-11 - MUST:** Les erreurs de définition, de type et de résolution portent les identifiants `MRD-DASHBOARDS-NNN` de la
+  crate ; la seule erreur propre à `app` est `VNL-APP-DSH-010`, écran demandé impossible.
     - **Source:** convention du projet
     - **Verified by:** `AC-4`
 
@@ -220,13 +224,24 @@ Hors périmètre :
       amendé par `app/sessions#DEC-8`).
     - **Source:** user instruction, 2026-11-12
 
+- **DEC-8 - Le moteur serveur est celui de miryad-core** (2026-12-10)
+    - **Context:** miryad-core 0.5.0 livre la feature `dashboards`, reprise du noyau isolé ici (`CON-5`).
+    - **Decision:** `app` l'adopte et retire son modèle, son registre, sa validation, son entité, sa migration, son cache et
+      sa validation de sortie. Elle fournit : les sept types de domaine (schéma JSON et écrans admis), les tableaux par
+      défaut, la chaîne `screen`, la route de résolution, la route d'exécution et le contexte de script.
+    - **Consequences:** aucune base de production, la table `vanyline_dashboards` est abandonnée sans migration de
+      données. La crate ne pose aucune clé étrangère : supprimer un projet doit supprimer ses écrans par un appel explicite.
+      La règle d'écriture qui refusait le projet d'un autre utilisateur disparaît : une ligne portant un tel écran n'est
+      lisible que de son auteur, et la résolution comme l'exécution revérifient la propriété.
+    - **Source:** user instruction, 2026-12-10 (bascule dans ce chantier) ; `miryad-core/dashboards#DEC-2`
+
 ## Réalisation SpecDD
 
 Specs à créer ou à amender (une spec par fichier) :
 
-- `app/src/dashboards/{mod,model,registry,defaults,resolve}.sdd` : `FR-1` à `FR-4`, `FR-11`, `DEC-2`, `DEC-5` ; entité
-  `app/src/db/entities/dashboards.sdd` et migration `app/src/migration/m<date>_create_vanyline_dashboards.sdd` (`DEC-3`).
-- `packages/protocol` : types `dashboard-domain` (générés par ts-rs depuis `model.rs`).
+- `app/src/dashboards/{mod,screen,registry,defaults,resolve}.sdd` (`DEC-8`) ; retrait de `model.sdd`, de l'entité
+  `app/src/db/entities/dashboards.sdd` et de sa migration.
+- `packages/protocol` : types écrits par `export_typescript` de la crate sous `generated/dashboards/`.
 - Frontend : `frontend/src/components/dashboards/` (moteur de rendu, hôte de widget, un composant par widget standard, tests) ;
   amender `frontend/src/frontend.sdd`, `router.ts` (route des tableaux complémentaires) ; retirer les specs des écrans écrits à
   la main (`dashboards.sdd`, `workflows/`, `ContextChat.sdd`).

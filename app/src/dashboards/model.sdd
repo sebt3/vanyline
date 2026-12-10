@@ -3,6 +3,9 @@ Spec: Model — types de définition des tableaux de bord
 Platform: Rust/vanyline-app/lib — serde, ts-rs (feature `ts-rs`)
 
 Purpose:
+  À RETIRER (montée miryad-core 0.5.0, 2026-12-10) : les types sont ceux de `miryad_core::dashboards`.
+  Le contrat ci-dessous ne vaut que tant que le fichier existe ; il disparaît avec lui.
+
   Porte les TYPES PUREMENT DATÉS de la Solution tableaux de bord (`dsd/app/dashboards.md`
   `FR-1`, `FR-3`) : `DashboardDef`, `Widget`, `Layout`, `Scope`, `Kind`. Aucun accès DB,
   aucune résolution, aucune validation de registre ici : la borne d'écriture vit dans le
@@ -139,6 +142,8 @@ Depends on:
     — le fichier généré COMMITÉ par le test d'export de CE fichier (G5).
 
 Tasks:
+  [ ] Supprimer le fichier source et cette spec, une fois les consommateurs passés sur la crate ; supprimer aussi
+    `packages/protocol/src/generated/dashboard-domain.ts` (remplacé par `generated/dashboards/`, `./mod.sdd`).
   [x] G5 — export ts-rs effectif vers `../../../packages/protocol/src/generated/` et job CI
     `tsrs` vérifiant la fraîcheur : FAIT 2026-11-13 (le job couvrait déjà vanyline-app
     depuis B8 ; commentaire de .github/workflows/test.yml mis à jour).

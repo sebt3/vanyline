@@ -3,6 +3,11 @@ Spec: Dashboards — entité MiryadResource des définitions
 Platform: Rust/vanyline-app — SeaORM, hooks async de miryad-core
 
 Purpose:
+  À RETIRER (montée miryad-core 0.5.0, 2026-12-10) : la ressource est `miryad_core::dashboards::entity` (table `miryad_dashboards`).
+  La règle qui refusait à l'écriture un projet n'appartenant pas à l'auteur n'a pas d'équivalent : la lecture et
+  l'exécution la vérifient (`../../dashboards/resolve.sdd`, `../../widgets/run.sdd`).
+  Le contrat ci-dessous ne vaut que tant que le fichier existe ; il disparaît avec lui.
+
   La ressource `dashboards` (`dsd/app/dashboards.md` `DEC-3`) : une ligne = une définition
   PORTÉE par un utilisateur (personnalisation `custom` d'un écran, ou tableau
   `complementary` d'un projet). CRUD par miryad-core (`resource_router`, MCP, module
@@ -190,6 +195,7 @@ Depends on:
     validate_definition).
 
 Tasks:
+  [ ] Supprimer le fichier source et cette spec, une fois les consommateurs passés sur la crate.
   [x] `dashboards.rs` : colonnes `project_id` / `sandbox_id` (à la place de `project` /
     `sandbox`), règles g et h dans les hooks (`before_create`, `before_update` interrogent la
     base par la connexion fournie), marqueur `009`.

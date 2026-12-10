@@ -1,101 +1,55 @@
-Spec: Runtime — exécution d'un script par le ScriptRunner de miryad-core
+Spec: Runtime — ce que l'application fournit au widget scripté de la crate
 
-Platform: Rust/vanyline-app — miryad-core (feature `lymaille`)
+Platform: Rust/vanyline-app — miryad-core 0.5 (features `dashboards`, `lymaille`)
 
 Purpose:
-  L'enveloppe de l'app autour du `ScriptRunner` de miryad-core 0.4.0 (`dsd/app/widgets.md`
-  `FR-3`, `FR-5`, `FR-7`, `DEC-2`) : un exécuteur construit une fois au démarrage, des plafonds
-  issus de la configuration, et la traduction des erreurs typées de la crate en marqueurs
-  `VNL-APP-WDG-*`. Les droits (contexte, type du contexte, principal), le montage des toolsets et
-  des rôles MCP, la durée et la valeur JSON rendue sont ceux de la crate : l'app n'en réimplémente
-  rien.
+  Le widget scripté est le `WidgetService` de miryad-core (`dsd/app/widgets.md#DEC-2`, 2026-12-10). Ce fichier
+  construit une fois au démarrage ce que ce service demande à l'hôte : l'exécuteur et ses plafonds, le cache, la
+  politique de durée de vie, et le contexte de script d'un appel.
 
 Owns:
   ./runtime.rs
 
 References:
-  /dsd/app/widgets.md — `FR-3`, `FR-5`, `FR-7`, `CON-1`, `CON-3`, `CON-5`, `DEC-2`, `OI-4`
-  ../sessions/mod.sdd — précédent de construction des dépendances lymaille (registre de
-    ressources vide, `EnvSecretResolver`, hôte fourni)
+  /dsd/app/widgets.md — `FR-3`, `FR-5`, `CON-3`, `DEC-2`, `DEC-3`, `OI-4`
+  ../sessions/mod.sdd — précédent des dépendances lymaille
   ../config.sdd — plafonds `VNL_WIDGET_*`
-  ./model.sdd — @RunError et marqueurs
+  miryad-core `src/dashboards/scripted/{service,executor,cache}.sdd`
 
 Exposes:
-  @ScriptExecutor — `pub trait` (`Send + Sync`, méthode asynchrone) : @execute(@context: `&str`,
-    @subject: `&str`, @source: `&str`, @cancel: `&CancelToken`, jeton fourni par le cache) ->
-    `Result<serde_json::Value, @RunError>`. La couture
-    d'exécution : l'implémentation de production est @CrateExecutor ci-dessous, les tests de
-    `./run.sdd` injectent un exécuteur factice.
-  @WidgetService — handle `Clone` (`Arc`) construit au démarrage : porte un @ScriptExecutor et le
-    @WidgetCache. @WidgetService::new(@db, @host: `Option<SharedHost>`, @config) construit
-    @CrateExecutor ; @WidgetService::with_executor(@executor, @cache) sert les tests.
-  @CrateExecutor — l'implémentation de production : `ScriptRunner` construit par
-    `ScriptDeps::new(db, ResourceRegistry vide, HostModules vide, EnvSecretResolver)` avec
-    `host`, et `ScriptLimits` de la configuration. Son @execute appelle `ScriptRunner::run_cancellable(context, subject, source,
-    &limits, None, cancel)` (miryad-core#71) — le jeton de l'utilisateur n'est pas transmis
-    (`OI-4`). Une annulation rend `LymailleError::ScriptCancelled`, traduite en
-    @RunError `009` (annulé : jamais rendue au client, qui est parti).
-  Traduction des erreurs de `LymailleError` (corps de message fixe, jamais le texte de la crate
-  hors `ScriptFailed`, qui est déjà sans source, sans ligne, sans jeton ni URL) :
-    `ScriptTimeout` → `VNL-APP-WDG-004` · `ScriptOperationLimit` → `005` ·
-    `ScriptResultTooLarge` → `006` · `ScriptFailed` → `003` (message de la crate, borné) ·
-    `ScriptCancelled` → `009` · `Forbidden` et `UnknownSubject` → `008` · `Store`, `Config`, `InvalidDefinition` et toute
-    autre variante → `010` (message fixe ; la cause est journalisée en `tracing::error!`, jamais
-    rendue).
+  @WidgetRuntime — handle `Clone` : un `Arc<dyn ScriptExecutor>` et un `Arc<dyn WidgetCache>`, partagés par toutes
+    les requêtes.
+  `WidgetRuntime::new(db, host: Option<SharedHost>, config)` — `CrateExecutor` sur un `ScriptRunner`
+    (`ScriptDeps` : registre de ressources vide, aucun module d'hôte, `EnvSecretResolver`, l'hôte fourni) avec les
+    `ScriptLimits` de la configuration, et un `MemoryWidgetCache` à l'horloge `Utc::now`.
+  `WidgetRuntime::with_executor(executor, cache)` — pour les tests.
+  `WidgetRuntime::service_for(context: String) -> WidgetService` — un service dont le `ScreenContext` rend
+    `context` quel que soit l'écran ; `default_ttl_secs` = 3600.
 
 Must:
-  Construire le `ScriptRunner` avec un registre de ressources VIDE et un registre de modules
-    d'hôte VIDE : en première version un script ne voit que les rôles MCP et les toolsets que
-    `script_grants` du type du contexte accorde (`OI-3`) ; l'app n'expose aucune de ses entités.
-  Poser des `ScriptLimits` issues de la configuration (`max_duration`, `max_operations`,
-    `max_result_bytes`) : aucune valeur n'est codée ici, aucun plafond n'est posé sur le nombre
-    d'appels MCP.
-  Journaliser en `tracing::error!` (identifiant `VNL-APP-WDG-010`) toute panne interne, sans le
-    script ni le jeton.
-  Ne jamais transmettre le texte d'un script, un jeton ou une URL dans un message rendu.
+  Construire un `WidgetService` par requête : le contexte d'un écran sandbox dépend de la sandbox ouverte, que la
+    chaîne `screen` (partagée par les sandboxes d'un projet) ne dit pas. Exécuteur et cache restent communs, et la
+    clé de cache de la crate comprend le contexte : deux sandboxes ne partagent aucune entrée.
+  Laisser vides le registre de ressources et les modules d'hôte : un script ne voit que ce que `script_grants` du
+    type de contexte accorde.
 
 Must not:
-  Monter `fs` ou `shell`, enregistrer un module d'hôte, un registre de ressources non vide ou
-    un second moteur Rhai : tout vient de la crate.
-  Interrompre un appel natif en cours : la limite de durée coupe entre deux opérations
-    (`CON-5`) ; le délai d'un appel MCP est celui de son connecteur.
-  Réimplémenter l'annulation : le jeton est celui de la crate, créé et annulé par l'appelant
-    (./run.sdd).
+  Réimplémenter le cache, l'annulation, la validation de sortie ou la traduction des erreurs : ils sont dans la crate.
+  Écrire une valeur de plafond ici.
 
-Scenario: les erreurs typées de la crate deviennent des marqueurs
-  Given des `LymailleError` `ScriptTimeout`, `ScriptOperationLimit`, `ScriptResultTooLarge`,
-    `ScriptFailed("x")`, `Forbidden("script grants unavailable")`
-  When elles sont traduites
-  Then les marqueurs sont `004`, `005`, `006`, `003` (message « x »), `008`
+Scenario: le contexte demandé est celui de l'exécution
+  Given un exécuteur factice qui capture le contexte, et un tableau portant un widget scripté
+  When `service_for("H_sandbox_ana_dev")` puis `service_for("H_sandbox_ana_web")` exécutent ce widget
+  Then l'exécuteur est appelé deux fois, avec chacun son contexte
 
-Scenario: une panne interne ne fuit pas sa cause
-  Given une `LymailleError::Store` dont le texte contient une URL de base
-  When elle est traduite
-  Then le @RunError est `010` avec un message fixe sans cette URL, et la cause est journalisée
-
-Scenario: un script s'exécute sous le sujet donné, dans le contexte donné
-  Given un contexte `G_home` dont le type accorde un toolset et deux sujets de droits différents
-  When @WidgetService::execute est appelée pour chacun avec le même script
-  Then chacun obtient le résultat de ses propres droits (verrouille l'identité du spectateur,
-    `AC-2`)
+Scenario: le cache est commun aux requêtes
+  Given le même contexte
+  When deux services successifs exécutent le même widget dans la durée de vie
+  Then l'exécuteur n'est appelé qu'une fois
 
 Depends on:
-  miryad-core (feature `lymaille`) : `ScriptRunner`, `ScriptLimits`, `ScriptDeps`,
-    `ResourceRegistry`, `HostModules`, `EnvSecretResolver`, `SharedHost`, `LymailleError`.
-  ./cache.rs, ./model.rs.
-  vynil-core (`vynil_core::cancel::CancelToken`, `default-features = false`) : type du jeton
-    de `run_cancellable`, dépendance directe ajoutée à `app/Cargo.toml` (même version résolue que
-    miryad-core 0.4.0).
+  miryad-core (`dashboards::scripted`, `lymaille::script_runner`) ; ../config.rs.
 
 Tasks:
-  [?] `runtime.rs` : @WidgetService, la traduction d'erreurs et ses tests. Le troisième Scenario
-    s'appuie sur une base réelle (`real_db`) : il est réalisé en identité seulement (`ana` obtient
-    son résultat, `ben` sans compte est refusé en `008`). Il NE teste PAS des droits différents
-    par toolset : la fixture de type de contexte accordant un toolset et de serveur MCP est absente.
-    Non coché tant que cette fixture n'existe pas.
-  [x] Décidé 2026-11-13 : le jeton de l'utilisateur n'est pas transmis en première version
-    (`dsd/app/widgets.md#OI-4`) ; un serveur MCP en mode `forward` est inutilisable dans un
-    widget, comme dans un workflow batch.
-
-Done when:
-  Les trois Scenarios ont leurs tests ; aucune valeur de plafond n'est écrite dans ce fichier.
+  [ ] Montée 0.5.0 (2026-12-10) : tests des Scenario, puis réécrire `runtime.rs` ; le trait `ScriptExecutor` maison,
+    la traduction `VNL-APP-WDG-003`..`010` et `WidgetService` maison disparaissent.

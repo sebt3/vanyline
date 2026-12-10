@@ -1,99 +1,60 @@
-Spec: Mod — agrégation du module dashboards
+Spec: Mod — branchement des tableaux de bord de miryad-core
 
-Platform: Rust/vanyline-app/lib — données pures + validation partagée
+Platform: Rust/vanyline-app — miryad-core 0.5 (feature `dashboards`)
 
 Purpose:
-  Le module `app/src/dashboards/` (`dsd/app/dashboards.md`, « Réalisation SpecDD ») :
-  agrégat des quatre fichiers enfants et PORTEUR de la fonction de validation FR-3
-  partagée entre l'écriture (hook de l'entité) et la lecture (`./resolve.sdd`). Ce
-  contrat-ci est volontairement mince : tout le comportement observable est chez les
-  enfants ; ici vivent la déclaration des modules et la validation des bornes. Fichier
-  neuf, conception.
+  Le module `app/src/dashboards/` ne porte plus de moteur de tableaux (`dsd/app/dashboards.md#DEC-8`,
+  2026-12-10) : modèle, validation, stockage, résolution et widget scripté sont ceux de
+  `miryad_core::dashboards`. Il fournit à la crate ce qui est propre à vanyline : les types de widget de
+  domaine, les tableaux par défaut, la forme des écrans, et la route de résolution.
 
 Owns:
   ./mod.rs
 
 References:
-  /dsd/app/dashboards.md — `FR-3`, `FR-11`, `AC-4`
-  ./model.sdd ./registry.sdd ./defaults.sdd ./resolve.sdd — enfants
-  ../db/entities/dashboards.sdd — consommatrice de @validate_definition
-  ../../vanyline.sdd — contrainte « messages d'erreur avec identifiant unique »
+  /dsd/app/dashboards.md — `FR-3`, `FR-11`, `DEC-8`, `AC-4`
+  ./screen.sdd ./registry.sdd ./defaults.sdd ./resolve.sdd — enfants
+  miryad-core `dsd/miryad-core/dashboards.md` — `FR-1` à `FR-6`, `DEC-1`, `DEC-5`
 
 Exposes:
-  Déclarations `pub mod model; pub mod registry; pub mod defaults; pub mod resolve;`
-    (ordre alphabétique, `pub` car consommés de hors module : l'entité lit `model` et
-    `registry`, `../main.rs` et `../../api/mod.rs` lisent `resolve`).
-  @validate_definition(def: &@model::DashboardDef) -> `Result<(), (&'static str,
-    &'static str)>` — `pub` : le garde-fou `FR-3`. Ordre d'évaluation FIXE (le premier
-    manquement rendu est celui de la table de `../db/entities/dashboards.sdd`, les autres
-    ne sont pas évalués) :
-      1. taille sérialisée `{layout, widgets}` ≤ 64 Kio → `VNL-APP-DSH-002`
-      2. nombre de widgets ≤ 24 → `VNL-APP-DSH-001`
-      3. ids de widgets uniques → `VNL-APP-DSH-005`
-      4. chaque `widget_type` `registry::known` → `VNL-APP-DSH-003`
-      5. chaque `config` est un objet JSON → `VNL-APP-DSH-006`
-      6. grille et coordonnées → `VNL-APP-DSH-004` : `layout.columns` vaut 12 ; chaque widget a
-      `w ≥ 1`, `x + w ≤ 12`, `h ∈ [1, 64]`, `y < 4096`.
-      7. `config` d'un widget `scripted` → `VNL-APP-DSH-011` : `script` est une chaîne non
-      vide et `ttl_secs`, s'il est présent, un entier positif ou nul (`dsd/app/widgets.md#FR-1`).
-    La grille est fixe (`FR-1`). `h ≤ 64` et `y < 4096` sont des garde-fous de rendu (une
-    définition de 24 widgets ne peut pas déborder la pagination du moteur), pas des règles
-    du DSD ; ils ne se relâchent qu'avec une décision du DSD.
-    La fonction ne PANIQUE pas et ne lit ni DB ni registre dynamique.
-  @validate_ephemeral(def: &@model::DashboardDef) -> `Result<(), (&'static str, &'static str)>`
-    — `pub` : `validate_definition` plus le refus de tout widget `scripted` (`VNL-APP-DSH-012`),
-    appelée à la réception d'un tableau éphémère (`dsd/app/dashboards.md#FR-9`,
-    `dsd/app/widgets.md#FR-9`) ; un éphémère n'est jamais stocké, le hook d'écriture ne
-    l'appelle pas.
-  @DASHBOARD_MAX_WIDGETS — `pub const usize = 24` ; @DASHBOARD_MAX_BYTES —
-    `pub const usize = 65_536` : les deux bornes `OI-2` du DSD, une seule définition.
+  Déclarations `pub mod defaults; pub mod registry; pub mod resolve; pub mod screen;`.
+  @configurer() -> `Result<(), AppError>` — appelle `miryad_core::dashboards::configure` avec le registre de
+    ./registry.sdd, les défauts de ./defaults.sdd et les bornes par défaut de la crate (24 widgets, 64 Kio).
+  @supprimer_tableaux_du_projet(db, project_id: `i32`) -> `Result<u64, AppError>` (async) — appelle
+    `delete_by_screen` pour chacun des écrans du projet (`./screen.sdd`) et rend le nombre de lignes supprimées.
 
 Must:
-  Porter @validate_definition dans `mod.rs` : ni l'entité ni `resolve` ne sont propriétaires
-    d'une règle qu'elles partagent.
-  Rester sans état : aucune fonction ne capture de connection, de config ou de
-    registre mutable (`DEC-1` : le registre est statique).
-  Évaluer les règles DANS L'ORDRE ci-dessus — la granularité des marqueurs sert au
-    diagnostic, l'ordre sert au test (un seul marqueur rendu par définition fautive).
+  @configurer s'appelle une fois au démarrage, AVANT le montage des routes et du MCP : une écriture avant
+    configuration est refusée par la crate (`MRD-DASHBOARDS-012`). Un échec (registre refusé, second appel) est
+    fatal au démarrage.
+  Tout code qui supprime une ligne de `vanyline_projects` appelle @supprimer_tableaux_du_projet : la table de la
+    crate n'a aucune clé étrangère vers l'application. Aucun code de production ne supprime ces lignes à ce jour
+    (réconciliation non écrite, `/vanyline.sdd` Tasks).
+  Le test `export_dashboard_types_ts` (feature `ts-rs`) appelle `miryad_core::dashboards::export_typescript` vers
+    `../../../packages/protocol/src/generated/dashboards/` ; le job CI `tsrs` vérifie la fraîcheur.
 
 Must not:
-  Contenir de logique de résolution, de rendu, de persistance ou de route (tout est
-    chez les enfants) ; déclarer un cinquième module.
+  Redéfinir une règle de validation, une borne ou un code d'erreur de la crate.
 
-Scenario: la première borne touchée est celle rendue
-  Given quatre définitions fautives : 25 widgets de type connu ; 25 widgets dont un de type
-    inconnu `fantome` ; un widget `x=11 w=4` ; un widget à config scalaire `3`
-  When `validate_definition` est appelée sur chacune
-  Then les marqueurs rendus sont dans l'ordre des règles : la première 001 (taille OK,
-    >24), la seconde 001 AUSSI (la borne de nombre prime sur le type inconnu), la
-    troisième 004, la quatrième 006 — jamais deux marqueurs pour une définition
+Scenario: la configuration accepte les types de vanyline
+  Given un processus de test neuf
+  When @configurer est appelée
+  Then `Ok` ; un second appel est une erreur
 
-Scenario: la config d'un widget scripté est contrôlée
-  Given un widget `scripted` de `config` `{script: "1"}`, un autre de `config` `{}`, un autre de
-    `{script: "", ttl_secs: 5}` et un autre de `{script: "1", ttl_secs: -1}`
-  When `validate_definition` est appelée sur chacun
-  Then le premier passe ; les trois autres rendent `VNL-APP-DSH-011`
+Scenario: les défauts livrés passent la validation de la crate
+  Given la configuration posée
+  When `validate_definition` est appelée sur chacun des trois défauts avec un écran de sa forme
+  Then les trois rendent `Ok`
 
-Scenario: un tableau éphémère refuse un widget scripté
-  Given une définition valide portant un widget `scripted` de `config` valide
-  When `validate_ephemeral` est appelée
-  Then `VNL-APP-DSH-012`, alors que `validate_definition` rend `Ok`
-
-Scenario: une définition standard passe
-  Given le défaut accueil de `./defaults.sdd`
-  When `validate_definition` est appelée
-  Then `Ok(())` (le même appel que le test de `./defaults.sdd`, source unique de la
-    vérification)
+Scenario: la suppression d'un projet retire ses écrans et eux seuls
+  Given des tableaux de deux utilisateurs sur `project/1`, `sandbox/1`, `project/2` et `home`
+  When @supprimer_tableaux_du_projet(1) s'exécute
+  Then les lignes de `project/1` et `sandbox/1` ont disparu pour les deux utilisateurs ; les autres restent
 
 Depends on:
-  ./model.sdd (types), ./registry.sdd (`known`), @serde_json (mesure de taille).
+  miryad-core (`dashboards`) ; les enfants.
 
 Tasks:
-  [x] `mod.rs` : règle 7 (`VNL-APP-DSH-011`) et @validate_ephemeral (`VNL-APP-DSH-012`) ; les
-    deux Scenarios ci-dessus.
-  [x] `mod.rs` : la règle 6 impose `columns = 12` et `w ≤ 12` (plus de borne `[4, 24]` ni de
-    `w ≤ 64`) ; mise à jour de la fonction et de ses tests.
-
-Done when:
-  Les quatre Scenarios ont leurs tests (testable sans DB) ; l'entité et resolve appellent
-    bien CETTE fonction (grep : aucun second impl des bornes).
+  [ ] Montée 0.5.0 (2026-12-10) : tests des Scenario, puis réécrire `mod.rs` ; `validate_definition`,
+    `validate_ephemeral` et les constantes de bornes disparaissent (la crate les porte). Les Scenario qui posent la
+    configuration s'isolent dans un processus de test dédié (la cellule de la crate ne se pose qu'une fois).

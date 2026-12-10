@@ -61,6 +61,7 @@ Depends on:
     retirés en C2 du chantier lymaille.)
 
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : retirer `pub mod dashboards;` avec `./dashboards.rs` (l'entité est celle de la crate).
   [ ] Enregistrer dans ./mod.rs toute entité enfant issue de sa propre spec (ordre
       alphabétique, rien d'autre) — fait au fil de l'eau : `project_workflows` et
       `workflow_runs` enregistrés W0 2026-10-10 (validator-PASS).

@@ -1,0 +1,41 @@
+Spec: Screen — la chaîne `screen` des tableaux de vanyline
+
+Platform: Rust/vanyline-app — données pures
+
+Purpose:
+  La crate ne connaît d'un écran qu'une chaîne opaque construite par l'hôte
+  (`miryad-core/dashboards#DEC-1`). Ce fichier est la seule définition de sa forme chez vanyline.
+
+Owns:
+  ./screen.rs
+
+References:
+  /dsd/app/dashboards.md — `FR-1`, `DEC-8`
+
+Exposes:
+  @Screen — `pub enum` { `Home`, `Project(i32)`, `Sandbox(i32)` } ; l'entier est l'identifiant de ligne du PROJET
+    (`vanyline_projects.id`), y compris pour `Sandbox` : la vue d'ensemble de sandbox se personnalise par projet.
+  `Screen::to_string()` — `"home"`, `"project/<id>"`, `"sandbox/<id>"`.
+  `Screen::parse(&str) -> Option<Screen>` — l'inverse exact.
+
+Must:
+  `parse(s.to_string()) == Some(s)` pour toute valeur.
+  Refuser (`None`) toute autre chaîne : identifiant non numérique, négatif, nul, avec zéro de tête ou signe,
+    segment en trop, casse différente.
+
+Must not:
+  Lire la base ; porter un nom de projet ou de sandbox (un nom se renomme, l'identifiant non).
+
+Scenario: aller-retour
+  Given `Home`, `Project(7)`, `Sandbox(7)`
+  When chacun est écrit puis relu
+  Then les chaînes sont `home`, `project/7`, `sandbox/7` et la valeur relue est la même
+
+Scenario: formes refusées
+  Given `""`, `"Home"`, `"project"`, `"project/"`, `"project/007"`, `"project/-1"`, `"project/0"`, `"project/1/x"`,
+    `"sandbox/abc"`
+  When `parse` est appelée
+  Then `None` pour chacune
+
+Tasks:
+  [ ] Tests d'abord, puis `screen.rs`.

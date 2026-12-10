@@ -3,6 +3,11 @@ Spec: Output — validation de la sortie d'un script de widget
 Platform: Rust/vanyline-app
 
 Purpose:
+  À RETIRER (montée miryad-core 0.5.0, 2026-12-10) : `miryad_core::dashboards::validate_output` et les types génériques de la crate, `timeseries`
+  compris, font ce travail ; les tâches `[ ]` de ce fichier sur `timeseries` sont couvertes par la crate et ne
+  s'implémentent pas.
+  Le contrat ci-dessous ne vaut que tant que le fichier existe ; il disparaît avec lui.
+
   Contrôle ce que rend un script avant que l'application l'affiche ou le mette en cache
   (`dsd/app/widgets.md` `FR-4`, `DEC-1`) : une map `{type, config}` dont le type est un widget
   graphique que le registre marque scriptable et dont la `config` respecte la grammaire de ce
@@ -76,6 +81,7 @@ Depends on:
   ../dashboards/registry.rs, ./model.rs, @serde_json.
 
 Tasks:
+  [ ] Supprimer le fichier source et cette spec, une fois les consommateurs passés sur la crate.
   [x] Décidé 2026-11-13 : validation Rust par type (pas de schéma JSON, `dsd/app/widgets.md#OI-7`) ;
     la grammaire de `bar` et `pie` est `{title?, data}` seulement, la configuration d'affichage
     (unité, orientation, couleurs…) s'ajoute quand un besoin apparaît.

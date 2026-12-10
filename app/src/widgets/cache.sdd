@@ -3,6 +3,9 @@ Spec: Cache — cache des résultats de widgets scriptés
 Platform: Rust/vanyline-app — mémoire du processus, tokio
 
 Purpose:
+  À RETIRER (montée miryad-core 0.5.0, 2026-12-10) : le cache est `miryad_core::dashboards::scripted::MemoryWidgetCache`.
+  Le contrat ci-dessous ne vaut que tant que le fichier existe ; il disparaît avec lui.
+
   Le cache des résultats d'exécution (`dsd/app/widgets.md` `FR-6`, `DEC-3`) : par utilisateur,
   tableau et widget, avec une durée de vie portée par la `config` du widget et le partage d'une
   exécution déjà en cours. Mémoire du processus : l'application est mono-réplique pour les
@@ -98,6 +101,7 @@ Depends on:
   tokio, ./model.rs.
 
 Tasks:
+  [ ] Supprimer le fichier source et cette spec, une fois les consommateurs passés sur la crate.
   [x] `cache.rs` : @WidgetCache et ses tests (horloge injectée pour les durées de vie).
 
 Done when:

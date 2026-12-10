@@ -15,6 +15,11 @@ Elle réalise `app#BR-4`, `app#BR-5` (pour les contenus scriptés), `app#FR-4`, 
 sorties » d'`app#FR-3`. Les widgets à source applicative (projets, sandboxes, workflows, runs, santé du code…) relèvent de
 `app/dashboards` ; la présentation par le LLM de tableaux éphémères relève de `app/ui-actions`.
 
+**Amendement du 2026-12-10 :** l'exécution, la validation de la sortie et le cache sont ceux de miryad-core 0.5.0
+(`miryad-core/dashboards#FR-7`, `FR-8`). `app` fournit l'exécuteur et ses plafonds, le contexte de script et la route.
+Les codes d'échec sont `MRD-DASHBOARDS-*` ; seuls `VNL-APP-WDG-001` (introuvable) et `002` (contexte impossible)
+restent à `app`. `OI-7` est soldé par la crate : schéma JSON par type, plus un contrôle Rust pour `timeseries`.
+
 ## Problème et objectif
 
 Un tableau de bord ne sait aujourd'hui afficher que des données que l'application détient déjà. Un utilisateur, ou son agent de

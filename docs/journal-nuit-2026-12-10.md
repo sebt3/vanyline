@@ -8,6 +8,11 @@ Chaque entrée ci-dessous est un choix pris sans le développeur : **Choix**, po
 
 ## À trancher (non pris : droits, sécurité, données)
 
+- **T1. Un tableau peut désormais désigner le projet d'autrui.** L'ancienne règle d'écriture le refusait ; la crate n'offre
+  pas de contrôle d'écriture sachant qui écrit. Les specs reposent sur la vérification à la lecture et à l'exécution : la
+  ligne n'est visible que de son auteur et ne donne accès à rien. Faut-il demander à miryad-core un contrôle d'écriture avec
+  l'identité ?
+
 ## Choix pris
 
 ### Bloc 1 — montée 0.5.0 et toolsets
@@ -24,3 +29,17 @@ Chaque entrée ci-dessous est un choix pris sans le développeur : **Choix**, po
   CLI (les scripts `vanyline script` existants continuent de marcher). Revenir : une constante.
 - **N4. Dans la CLI, le toolset livré n'est pas surchargeable** par un fichier de `.vanyline/`, contrairement à l'agent livré.
   Choix prudent : le workspace ne doit pas pouvoir changer ce qu'un module accordé fait.
+
+### Bloc 2 — backend des tableaux de bord
+
+- **N5. Chaîne `screen`** : `home`, `project/<id>`, `sandbox/<id du projet>`. L'identifiant de ligne plutôt que le nom : un
+  projet renommé garde ses tableaux. Revenir : `app/src/dashboards/screen.sdd` seul, avant tout code.
+- **N6. Un `WidgetService` construit par requête.** La crate résout le contexte de script depuis `screen` seul, qui ne dit
+  pas quelle sandbox est ouverte. Exécuteur et cache restent communs. Alternative : un écran par sandbox, qui casserait la
+  personnalisation partagée par projet.
+- **N7. Les codes d'échec d'un widget sont ceux de la crate** (`MRD-DASHBOARDS-*`) au lieu de `VNL-APP-WDG-003` à `010` :
+  moins de code, un seul vocabulaire. Revenir : une table de traduction dans `run.sdd`.
+- **N8. Les types de domaine tolèrent les clés inconnues** dans leur `config` (comportement actuel conservé).
+- Constat : **aucun code de production ne supprime une ligne de projet** (réconciliation non écrite). La cascade des
+  tableaux est une fonction (`supprimer_tableaux_du_projet`) que cette réconciliation devra appeler.
+

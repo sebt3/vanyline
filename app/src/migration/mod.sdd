@@ -39,7 +39,7 @@ Must:
   Laisser l'ordre miryad-core → app protégé par la séquence de `../main.rs` (FK `miryad_users`,
     non appliquées en SQLite en mémoire, vérifiées sur PostgreSQL réel) : pas de garde-fou
     supplémentaire.
-  Exiger que `@Migrator::migrations` retourne exactement sept migrations, dans l'ordre du
+  Exiger que `@Migrator::migrations` retourne exactement six migrations, dans l'ordre du
     vec, cet ordre étant l'ordre d'application SeaORM (chaque migration est enregistrée par
     son nom dans la table de suivi avant la suivante) :
     `m20260825_000010_create_vanyline_owner_links`,
@@ -47,8 +47,9 @@ Must:
     `m20261005_000002_create_vanyline_workflow_runs`,
     `m20261005_000004_create_vanyline_app_settings`,
     `m20261023_000001_create_vanyline_projects`,
-    `m20261023_000002_create_vanyline_sandboxes` (identité Project/Sandbox, 2026-10-23),
-    `m20261113_000001_create_vanyline_dashboards` (tableaux de bord, vague G).
+    `m20261023_000002_create_vanyline_sandboxes` (identité Project/Sandbox, 2026-10-23).
+    `m20261113_000001_create_vanyline_dashboards` est retirée (2026-12-10) : la table des tableaux est
+    `miryad_dashboards`, du migrateur de miryad-core ; aucune base de production, aucune migration `drop`.
     Les sept premières migrations de la chaîne d'origine (`m20260825_000001` à `000006`,
     `m20261005_000003`) sont retirées en C3 du chantier lymaille : la configuration LLM
     est portée par les tables `miryad_lymaille_*` du migrateur miryad-core
@@ -120,6 +121,7 @@ Raises:
     `VNL-DB-005`, `exit(1)`) appartient à `../main.rs`.
 
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : retirer la septième migration, adapter le Scenario de la chaîne (six lignes).
   [x] Ajouter `m20261005_000001_create_vanyline_project_workflows` et
     `m20261005_000002_create_vanyline_workflow_runs` en fin de chaîne — FAIT 2026-10-10
     (validation W0 : DDL confrontée colonne par colonne aux deux specs enfants, 8 tests
@@ -159,7 +161,7 @@ Scenario: les sept migrations s'appliquent dans l'ordre exact enregistré
   # de chaîne — dsd/app/dashboards.md DEC-3).
   Given une base SQLite en mémoire vide avec `@miryad_core::migration::Migrator::up` déjà appliqué
   When `@Migrator::up` est appelé avec step `None`
-  Then la table `seaql_migrations_app` contient exactement sept lignes et l'ordre d'application est celui de `Must` : `m20260825_000010_create_vanyline_owner_links` en premier, `m20261113_000001_create_vanyline_dashboards` en dernier, les cinq noms intercalaires dans l'ordre croissant de leurs timestamps, et aucune ligne pour `m20260825_000001` à `000009` ni `m20261005_000003` (les tables `vanyline_skills`, `vanyline_toolsets`, `vanyline_llm_providers`, `vanyline_mcp_servers`, `vanyline_model_profiles`, `vanyline_agents`, `vanyline_chat_contexts`, `vanyline_conversations`, `vanyline_messages` n'existent pas)
+  Then la table `seaql_migrations_app` contient exactement six lignes et l'ordre d'application est celui de `Must` : `m20260825_000010_create_vanyline_owner_links` en premier, `m20261113_000001_create_vanyline_dashboards` en dernier, les cinq noms intercalaires dans l'ordre croissant de leurs timestamps, et aucune ligne pour `m20260825_000001` à `000009` ni `m20261005_000003` (les tables `vanyline_skills`, `vanyline_toolsets`, `vanyline_llm_providers`, `vanyline_mcp_servers`, `vanyline_model_profiles`, `vanyline_agents`, `vanyline_chat_contexts`, `vanyline_conversations`, `vanyline_messages` n'existent pas)
 
 Scenario: l'historique de l'app est isolé dans seaql_migrations_app
   Given une base SQLite en mémoire vide

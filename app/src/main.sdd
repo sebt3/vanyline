@@ -70,8 +70,8 @@ Structure:
   @openapi_spec — fonction privée (documentée par le commentaire de code) : fusion par
   @OpenApi::merge de DOUZE fragments @resource_openapi, un par ressource : les dix définitions
   lymaille (dont les `Model` dérivent `ToSchema` depuis miryad-core 0.4.0, ticket #79) puis les
-  entités de l'app `app_settings` et `dashboards`. `info` posé une seule fois sur le document
-  final.
+  entités `app_settings` (de l'app) et `dashboards` (`miryad_core::dashboards::entity`, 2026-12-10). `info` posé une
+  seule fois sur le document final.
   @mod tests (cfg(test)) — un seul test,
   `openapi_spec_exposes_all_twelve_resources_without_duplicate_security_scheme` ; c'est le
   SEUL test du fichier ; tout le reste de ./main.rs (séquence, assemblage, codes de
@@ -462,6 +462,10 @@ Scenario: purge_au_demarrage_puis_quotidienne
   Then une première purge est exécutée IMMÉDIATEMENT, puis une par période de 24 h ; un échec est journalisé en `warn` avec `VNL-WF-007` sans arrêter la tâche, un succès en `info` avec `VNL-WF-008`
 
 Tasks:
+  [ ] Montée 0.5.0, tableaux de bord (2026-12-10) : appeler `dashboards::configurer()` avant le montage des routes et
+    du MCP (échec fatal, une ligne `tracing::error!`) ; la ressource `dashboards` (REST, MCP, OpenAPI) devient
+    `miryad_core::dashboards::entity::Entity`, même nom de ressource et mêmes chemins ; construire
+    `widgets::runtime::WidgetRuntime` à la place du `WidgetService` maison.
   [x] 404 uniforme et 409 sur contrainte unique : fournis par miryad-core 0.4.0 (ticket #77), contournements retirés.
   [x] DÉCIDÉ 2026-10-18 (recommandation validée : première purge AU DÉMARRAGE puis toutes les 24 h ; logs de purge porteurs d'un identifiant `VNL-WF-007` (échec) et `VNL-WF-008` (information : lignes supprimées) ; Scenario `purge_au_demarrage_puis_quotidienne`) — Première purge des runs (revue 2026-10-18) : `demarrer_purge_quotidienne` attend 24 h avant le premier — FAIT 2026-10-18 (validateur indépendant PASS, mutations démontrées)
     passage ; un pod redémarré plus souvent que toutes les 24 h ne purge jamais.
