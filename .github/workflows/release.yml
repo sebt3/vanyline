@@ -65,6 +65,8 @@ jobs:
             dockerfile: toolchains/docker/Dockerfile
           - component: toolchains-python
             dockerfile: toolchains/python/Dockerfile
+          - component: toolchains-vscode
+            dockerfile: toolchains/vscode/Dockerfile
     steps:
       - uses: actions/checkout@v7
 #      - uses: docker/setup-qemu-action@v4

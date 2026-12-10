@@ -436,6 +436,10 @@ pub struct SandboxPodContext {
     pub lsp_image_docker: String,
     /// Idem pour "python" (env `LSP_IMAGE_PYTHON`).
     pub lsp_image_python: String,
+    /// Image vscode montée sur `/toolchains/vscode` quand `spec.vscode` est
+    /// `true` (flag `--vscode-image` / env `VSCODE_IMAGE` du controller,
+    /// `controller/src/main.sdd`) ; `/dsd/sandbox/vscode.md#FR-2`.
+    pub vscode_image: String,
 }
 
 /// Issuer obligatoire pour réconcilier une Sandbox : sans lui, aucune Sandbox
@@ -703,6 +707,42 @@ pub fn build_sandbox_pod(
         ..Default::default()
     });
 
+    // VS Code par sandbox (`/dsd/sandbox/vscode.md#FR-1/#FR-2/#FR-10`) : monté
+    // seulement quand `spec.vscode` est `true`, APRÈS tout le reste — dernier
+    // volume, dernier montage, deux dernières variables d'env. La présence de
+    // `VNL_VSCODE_BIN` active VS Code côté serveur de la sandbox ; le controller
+    // ne crée aucun répertoire et ne nettoie pas l'état d'une sandbox supprimée.
+    // Quand `false`, le Pod est strictement identique à celui d'une spec sans ce
+    // champ (garde : `pod_sans_vscode_inchange`).
+    if sandbox.spec.vscode {
+        volumes.push(Volume {
+            name: "vscode".to_string(),
+            image: Some(k8s_openapi::api::core::v1::ImageVolumeSource {
+                reference: Some(ctx.vscode_image.clone()),
+                pull_policy: Some("IfNotPresent".to_string()),
+            }),
+            ..Default::default()
+        });
+        mounts.push(VolumeMount {
+            name: "vscode".to_string(),
+            mount_path: "/toolchains/vscode".to_string(),
+            ..Default::default()
+        });
+        env.push(EnvVar {
+            name: "VNL_VSCODE_BIN".to_string(),
+            value: Some("/toolchains/vscode/usr/local/lib/code-server/bin/code-server".to_string()),
+            ..Default::default()
+        });
+        env.push(EnvVar {
+            name: "VNL_VSCODE_STATE_DIR".to_string(),
+            value: Some(format!(
+                "{HOME_MOUNT_PATH}/.local/share/vanyline-vscode/sandboxes/{}",
+                sandbox.name_any()
+            )),
+            ..Default::default()
+        });
+    }
+
     let mut labels = BTreeMap::new();
     labels.insert(
         "vanyline.solidite.fr/owner".to_string(),
@@ -788,7 +828,9 @@ const SERVICE_PORT_NAME: &str = "mcp";
 pub const SPEC_HASH_ANNOTATION: &str = "vanyline.solidite.fr/spec-hash";
 
 /// Empreinte SHA-256 (hex) de la « spec utile » (sandbox.sdd, Must « Détecter la dérive de spec ») :
-/// sérialisation JSON canonique (clés triées, récursivement) de `{toolchains, resources, image, branch}`.
+/// sérialisation JSON canonique (clés triées, récursivement) de `{toolchains, resources, image, branch}`,
+/// plus la clé `vscode: true` quand `spec.vscode` est `true` — clé ABSENTE quand `false`, pour que
+/// l'empreinte des sandboxes existantes ne change pas à la mise à jour du controller.
 /// `env` n'est pas un champ de premier niveau de `SandboxSpec` : il vit dans `toolchains[].env`,
 /// donc déjà couvert. `egress`, `suspended`, labels et annotations n'en font pas partie.
 pub fn spec_hash(spec: &SandboxSpec) -> String {
@@ -797,6 +839,9 @@ pub fn spec_hash(spec: &SandboxSpec) -> String {
     useful.insert("resources".to_string(), json_or_null(&spec.resources));
     useful.insert("image".to_string(), json_or_null(&spec.image));
     useful.insert("branch".to_string(), json_or_null(&spec.branch));
+    if spec.vscode {
+        useful.insert("vscode".to_string(), serde_json::Value::Bool(true));
+    }
     let canonical = canonical_json(&serde_json::Value::Object(useful));
     // Un `Value` se sérialise sans échec (clés textuelles uniquement).
     let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
@@ -859,6 +904,10 @@ pub struct Context {
     pub lsp_image_docker: String,
     /// Idem pour "python" (env `LSP_IMAGE_PYTHON`).
     pub lsp_image_python: String,
+    /// Image vscode (flag `--vscode-image` / env `VSCODE_IMAGE` du controller) —
+    /// montée sur `/toolchains/vscode` dans les pods à `spec.vscode: true`
+    /// (`/dsd/sandbox/vscode.md#FR-2`).
+    pub vscode_image: String,
 }
 
 pub fn checkout_job_name(sandbox_name: &str) -> String {
@@ -1621,6 +1670,7 @@ async fn apply(sandbox: &Sandbox, ctx: &Context, ns: &str) -> Result<Action, Con
             lsp_image_node: ctx.lsp_image_node.clone(),
             lsp_image_docker: ctx.lsp_image_docker.clone(),
             lsp_image_python: ctx.lsp_image_python.clone(),
+            vscode_image: ctx.vscode_image.clone(),
         };
         if let Some(pod) = &existing_pod {
             match pod.status.as_ref().and_then(|s| s.phase.as_deref()) {
@@ -1839,6 +1889,7 @@ mod tests {
             lsp_image_node: "docker.io/library/node:trixie-slim".to_string(),
             lsp_image_docker: "IMG-DOCKER-LSP".to_string(),
             lsp_image_python: "IMG-PYTHON-LSP".to_string(),
+            vscode_image: VSCODE_IMAGE_TEST.to_string(),
         }
     }
 
@@ -1853,6 +1904,7 @@ mod tests {
                 resources: None,
                 egress: Vec::new(),
                 suspended: false,
+                vscode: false,
             },
         );
         sandbox.meta_mut().namespace = Some("ns".into());
@@ -3346,6 +3398,120 @@ mod tests {
         let rp = condition(&status, "RestartPending");
         assert_eq!(rp.status, "True");
         assert_eq!(rp.reason, "SpecDrift");
+    }
+
+    // ===== VS Code par sandbox (sandbox.sdd, tâche « VS Code par sandbox », /dsd/sandbox/vscode.md) =====
+
+    /// Image vscode du contexte de test — même littéral que `make_ctx`.
+    const VSCODE_IMAGE_TEST: &str = "IMG-VSCODE-TEST";
+
+    // Scenario: pod_vscode_monte_l_image_et_pose_l_env
+    #[test]
+    fn pod_vscode_monte_l_image_et_pose_l_env() {
+        let mut sandbox = make_sandbox("demo", vec![make_rust_tc(BTreeMap::new())], None);
+        sandbox.spec.vscode = true;
+        let project = make_project(None);
+        let pod = build_sandbox_pod(&sandbox, &project, &make_ctx(), None);
+
+        let spec = pod.spec.as_ref().expect("pod spec");
+        let volumes = spec.volumes.as_ref().expect("volumes");
+        let last_volume = volumes.last().expect("au moins un volume");
+        assert_eq!(
+            last_volume.name, "vscode",
+            "le volume vscode est le dernier"
+        );
+        let image = last_volume
+            .image
+            .as_ref()
+            .expect("volume vscode de source image");
+        assert_eq!(
+            image.reference.as_deref(),
+            Some(VSCODE_IMAGE_TEST),
+            "reference = vscode_image du contexte"
+        );
+        assert_eq!(
+            image.pull_policy.as_deref(),
+            Some("IfNotPresent"),
+            "pull_policy IfNotPresent"
+        );
+
+        let container = &spec.containers[0];
+        let mounts = container.volume_mounts.as_ref().expect("volume_mounts");
+        let last_mount = mounts.last().expect("au moins un montage");
+        assert_eq!(
+            last_mount.name, "vscode",
+            "le montage vscode est le dernier"
+        );
+        assert_eq!(last_mount.mount_path, "/toolchains/vscode");
+
+        let env = container.env.as_ref().expect("env");
+        let n = env.len();
+        assert_eq!(env[n - 2].name, "VNL_VSCODE_BIN", "avant-dernière variable");
+        assert_eq!(
+            env[n - 2].value.as_deref(),
+            Some("/toolchains/vscode/usr/local/lib/code-server/bin/code-server")
+        );
+        assert_eq!(env[n - 1].name, "VNL_VSCODE_STATE_DIR", "dernière variable");
+        assert_eq!(
+            env[n - 1].value.as_deref(),
+            Some("/home/vanyline/.local/share/vanyline-vscode/sandboxes/demo"),
+            "état propre à cette sandbox, sur le home de l'Owner"
+        );
+    }
+
+    // Scenario: pod_sans_vscode_inchange
+    // Non-régression : passe d'emblée (c'est son rôle) — fige le Pod d'une spec
+    // `vscode: false` contre tout volume/montage/env VS Code parasite.
+    #[test]
+    fn pod_sans_vscode_inchange() {
+        let sandbox = make_sandbox("demo", vec![make_rust_tc(BTreeMap::new())], None);
+        assert!(
+            !sandbox.spec.vscode,
+            "précondition : la spec de référence est à vscode false"
+        );
+        let project = make_project(None);
+        let pod = build_sandbox_pod(&sandbox, &project, &make_ctx(), None);
+        let spec = pod.spec.as_ref().expect("pod spec");
+        let volumes = spec.volumes.as_ref().expect("volumes");
+        assert!(
+            !volumes.iter().any(|v| v.name == "vscode"),
+            "aucun volume vscode quand l'option est false"
+        );
+        let container = &spec.containers[0];
+        let mounts = container.volume_mounts.as_ref().expect("volume_mounts");
+        assert!(
+            !mounts.iter().any(|m| m.name == "vscode"),
+            "aucun montage vscode quand l'option est false"
+        );
+        let env = container.env.as_ref().expect("env");
+        assert!(
+            !env.iter().any(|e| e.name.starts_with("VNL_VSCODE_")),
+            "aucune variable VNL_VSCODE_* quand l'option est false"
+        );
+    }
+
+    // Scenario: spec_hash_vscode_absent_quand_desactive
+    #[test]
+    fn spec_hash_vscode_absent_quand_desactive() {
+        let desactive = make_sandbox("demo-branch", vec![], None);
+        let mut active = desactive.clone();
+        active.spec.vscode = true;
+
+        let h_false = spec_hash(&desactive.spec);
+        let h_true = spec_hash(&active.spec);
+        assert_ne!(
+            h_false, h_true,
+            "l'empreinte doit différer quand vscode passe à true"
+        );
+        // Valeur relevée AVANT la modification de spec_hash (exécution du code
+        // d'avant la feature VS Code sur la spec de référence
+        // make_sandbox("demo-branch", [], None)) : la clé `vscode` est ABSENTE
+        // de la spec utile quand false, l'empreinte des sandboxes existantes ne
+        // change donc pas à la mise à jour du controller.
+        assert_eq!(
+            h_false,
+            "4b46ef7d507b373ab28131db90f1427485ec62292864533a2b1ec1aa95250c9a"
+        );
     }
 
     // ===== bare_repo mount (tâche 00) =====
@@ -5189,6 +5355,7 @@ mod tests {
             lsp_image_node: String::new(),
             lsp_image_docker: String::new(),
             lsp_image_python: String::new(),
+            vscode_image: String::new(),
         })
     }
 

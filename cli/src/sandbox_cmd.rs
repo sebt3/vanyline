@@ -120,6 +120,7 @@ async fn executer(client: &VnlK8sClient, owner: &str, commande: Commands) -> Res
                 resources: None,
                 egress: Vec::new(),
                 suspended: false,
+                vscode: false,
             };
             client
                 .create_sandbox(owner, &name, spec)
@@ -329,6 +330,7 @@ mod tests {
             resources: None,
             egress: Vec::new(),
             suspended: false,
+            vscode: false,
         };
         let mut sandbox = vanyline_crds::Sandbox::new("depot-main", spec);
         assert!(!super::redemarrage_requis(&sandbox));

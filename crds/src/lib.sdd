@@ -397,7 +397,7 @@ Tasks:
     existent déjà en tests (dérivés du `Must`, sans Scenario dédié) : les retagger sous les
     titres des Scenarios ; le quatrième (transport de `gitSecret`) est neuf.
 
-  [ ] `SandboxSpec.vscode` (`/dsd/sandbox/vscode.md#FR-1`) : tests `vscode_defaults_to_false`
+  [x] `SandboxSpec.vscode` (`/dsd/sandbox/vscode.md#FR-1`) : tests `vscode_defaults_to_false`
     et `sandbox_schema_fields_vscode`, le champ, la correction des constructions de
     @SandboxSpec dans les autres crates (valeur `false`, sans changement de comportement),
     puis régénération de `deploy/controller/crds.yaml`.

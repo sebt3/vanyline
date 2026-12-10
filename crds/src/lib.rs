@@ -260,6 +260,11 @@ pub struct SandboxSpec {
     /// "Suspended". false => le Pod est recréé (chemin nominal).
     #[serde(default)]
     pub suspended: bool,
+    /// Active VS Code dans la sandbox (`/dsd/sandbox/vscode.md`). Absent =>
+    /// `false`, sérialisé même à `false` ; ce que cela monte et injecte est du
+    /// ressort du controller (`controller/src/sandbox.sdd`).
+    #[serde(default)]
+    pub vscode: bool,
 }
 
 /// Spec LSP d'une toolchain : `image` est l'image OCI du serveur LSP (montée sur
@@ -642,6 +647,7 @@ mod tests {
                 }],
             }],
             suspended: false,
+            vscode: false,
         };
         let json = serde_json::to_string(&spec).unwrap();
         assert!(
@@ -670,6 +676,22 @@ mod tests {
         assert!(!spec.suspended);
     }
 
+    // Scenario: vscode_defaults_to_false
+    #[test]
+    fn vscode_defaults_to_false() {
+        let spec: SandboxSpec =
+            serde_json::from_str(r#"{"project":"p","branch":"main"}"#).expect("should deserialize");
+        assert!(
+            !spec.vscode,
+            "vscode absent => false (Scenario vscode_defaults_to_false)"
+        );
+        let json = serde_json::to_string(&spec).unwrap();
+        assert!(
+            json.contains(r#""vscode":false"#),
+            "vscode doit être sérialisé même à false, got: {json}"
+        );
+    }
+
     #[test]
     fn sandbox_schema_fields_suspended() {
         let crd = Sandbox::crd();
@@ -688,6 +710,36 @@ mod tests {
         assert!(
             spec_props.contains_key("suspended"),
             "Sandbox schema should contain 'suspended', got: {spec_props:?}"
+        );
+    }
+
+    // Scenario: sandbox_schema_fields_vscode
+    #[test]
+    fn sandbox_schema_fields_vscode() {
+        let crd = Sandbox::crd();
+        let oas = &crd.spec.versions[0]
+            .schema
+            .as_ref()
+            .unwrap()
+            .open_api_v3_schema
+            .as_ref()
+            .unwrap();
+        let spec_node = &oas.properties.as_ref().unwrap()["spec"];
+        let spec_props = &spec_node.properties.as_ref().unwrap();
+
+        assert!(
+            spec_props.contains_key("vscode"),
+            "Sandbox schema should contain 'vscode', got: {spec_props:?}"
+        );
+        assert_eq!(
+            spec_props["vscode"].type_.as_deref(),
+            Some("boolean"),
+            "vscode doit être de type boolean"
+        );
+        let required = spec_node.required.clone().unwrap_or_default();
+        assert!(
+            !required.contains(&"vscode".to_string()),
+            "vscode ne doit pas figurer dans les requis, got: {required:?}"
         );
     }
 

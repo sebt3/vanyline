@@ -773,6 +773,13 @@ spec:
                   - name
                   type: object
                 type: array
+              vscode:
+                default: false
+                description: |-
+                  Active VS Code dans la sandbox (`/dsd/sandbox/vscode.md`). Absent =>
+                  `false`, sérialisé même à `false` ; ce que cela monte et injecte est du
+                  ressort du controller (`controller/src/sandbox.sdd`).
+                type: boolean
             required:
             - branch
             - project

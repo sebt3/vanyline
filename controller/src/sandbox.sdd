@@ -646,7 +646,7 @@ Tasks:
     explicite hors CI par défaut — décision à prendre avec Sébastien, la CI
     `test.yml` n'a pas de cluster).
 
-  [ ] VS Code par sandbox (`/dsd/sandbox/vscode.md`) : relever l'empreinte actuelle d'une spec
+  [x] VS Code par sandbox (`/dsd/sandbox/vscode.md`) : relever l'empreinte actuelle d'une spec
     de référence, tests des Scenarios `pod_vscode_monte_l_image_et_pose_l_env`,
     `pod_sans_vscode_inchange`, `spec_hash_vscode_absent_quand_desactive`, puis
     `vscode_image` dans @Context et @SandboxPodContext, le montage, l'env et @spec_hash.

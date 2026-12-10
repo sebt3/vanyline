@@ -180,6 +180,7 @@ mod tests {
                 resources: None,
                 egress: Vec::new(),
                 suspended: false,
+                vscode: false,
             },
         )
     }
@@ -354,6 +355,7 @@ mod tests {
             lsp_image_node: String::new(),
             lsp_image_docker: String::new(),
             lsp_image_python: String::new(),
+            vscode_image: String::new(),
         });
         let sandbox = Arc::new(dummy_sandbox());
         let removal = sandbox::error_policy(
@@ -422,6 +424,7 @@ mod tests {
             lsp_image_node: String::new(),
             lsp_image_docker: String::new(),
             lsp_image_python: String::new(),
+            vscode_image: String::new(),
         });
         let app_ctx = Arc::new(application::Context {
             client: offline_client(),

@@ -798,6 +798,7 @@ async fn t_create_sandbox(state: &AppState, principal: &AuthPrincipal, args: &Va
             resources: None,
             egress: Vec::new(),
             suspended: false,
+            vscode: false,
         },
     };
     match api::sandboxes::create_sandbox(State(state.clone()), auth_user(principal), Json(body))
@@ -2197,6 +2198,7 @@ mod tests {
                     resources: None,
                     egress: vec![],
                     suspended: false,
+                    vscode: false,
                 },
             }),
         )

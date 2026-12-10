@@ -1,6 +1,6 @@
 //! Binaire `vanyline-controller` : point d'entrée unique de l'opérateur —
 //! arbre de modules du crate, parsing de la configuration de démarrage
-//! (@Cli, 16 drapeaux), client kube unique et lancement parallèle des quatre
+//! (@Cli, 17 drapeaux), client kube unique et lancement parallèle des quatre
 //! reconcileurs (Owner, Project, Sandbox, Application) (spec : `./main.sdd` ;
 //! les contrats de reconcile vivent dans les modules respectifs).
 
@@ -137,6 +137,17 @@ struct Cli {
         default_value = concat!("ghcr.io/sebt3/vanyline-toolchains-python:v", env!("CARGO_PKG_VERSION"))
     )]
     lsp_image_python: String,
+
+    /// Image vscode (code-server, `toolchains/vscode/Dockerfile`) montée sur
+    /// `/toolchains/vscode` dans les pods des sandboxes à `spec.vscode: true`
+    /// (`/dsd/sandbox/vscode.md#FR-2`, contrat ./sandbox.sdd). Surchargée par
+    /// l'env `VSCODE_IMAGE`.
+    #[arg(
+        long,
+        env = "VSCODE_IMAGE",
+        default_value = concat!("ghcr.io/sebt3/vanyline-toolchains-vscode:v", env!("CARGO_PKG_VERSION"))
+    )]
+    vscode_image: String,
 
     /// Tag de l'image app (ghcr.io/sebt3/vanyline-app) utilisée pour le
     /// Deployment `app`, quand `Application.spec.image` est absent.
@@ -320,6 +331,7 @@ async fn main() {
         lsp_image_node: cli.lsp_image_node.clone(),
         lsp_image_docker: cli.lsp_image_docker.clone(),
         lsp_image_python: cli.lsp_image_python.clone(),
+        vscode_image: cli.vscode_image.clone(),
     });
 
     let sandbox_run = sandbox::build_controller(client)
@@ -382,5 +394,69 @@ mod tests {
     #[test]
     fn resolve_issuer_sans_flag_ni_decouverte_none() {
         assert_eq!(resolve_issuer(None, Err("pas de issuer".to_string())), None);
+    }
+
+    // Scenario: cli_defauts_compiles_sans_env
+    // Given : environnement où les seize variables d'env du controller sont
+    // absentes — précondition tenue dans les environnements de test du projet
+    // (isolation stricte de l'env : tâche harnais ouverte de main.sdd,
+    // `temp_env` vs `unsafe` non tranchée — cf. rapport).
+    #[test]
+    fn cli_defauts_compiles_sans_env() {
+        let cli = Cli::try_parse_from(["vanyline-controller"]).expect("parse minimal");
+        assert!(!cli.crds, "crds est un booléen d'action, absent => false");
+        assert_eq!(cli.sandbox_image_tag, env!("CARGO_PKG_VERSION"));
+        assert_eq!(cli.sandbox_image_repo, "ghcr.io/sebt3/vanyline-sandbox");
+        assert_eq!(cli.app_image_tag, env!("CARGO_PKG_VERSION"));
+        assert_eq!(cli.app_image_repo, "ghcr.io/sebt3/vanyline-app");
+        assert_eq!(
+            cli.restate_image, "docker.restate.dev/restatedev/restate:1.7.13",
+            "tag épinglé, jamais :latest"
+        );
+        assert_eq!(
+            cli.vscode_image,
+            concat!(
+                "ghcr.io/sebt3/vanyline-toolchains-vscode:v",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(
+            cli.toolchain_image_rust,
+            concat!(
+                "ghcr.io/sebt3/vanyline-toolchains-rust:v",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(
+            cli.toolchain_image_node,
+            concat!(
+                "ghcr.io/sebt3/vanyline-toolchains-node:v",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(
+            cli.toolchain_image_docker,
+            concat!(
+                "ghcr.io/sebt3/vanyline-toolchains-docker:v",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(
+            cli.toolchain_image_python,
+            concat!(
+                "ghcr.io/sebt3/vanyline-toolchains-python:v",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        // Les quatre LSP valent par défaut leurs homonymes toolchain.
+        assert_eq!(cli.lsp_image_rust, cli.toolchain_image_rust);
+        assert_eq!(cli.lsp_image_node, cli.toolchain_image_node);
+        assert_eq!(cli.lsp_image_docker, cli.toolchain_image_docker);
+        assert_eq!(cli.lsp_image_python, cli.toolchain_image_python);
+        assert!(cli.sa_issuer.is_none(), "--sa-issuer sans défaut");
+        assert!(
+            cli.ops_allowed_namespaces.is_none(),
+            "--ops-allowed-namespaces sans défaut"
+        );
     }
 }

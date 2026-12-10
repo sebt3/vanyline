@@ -77,7 +77,7 @@ Scenario: code_server_sert_sur_une_socket_unix
   Then la réponse est 200
 
 Tasks:
-  [ ] Image `vscode` : écrire `./vscode/test-toolchain-vscode.sh` (les deux Scenarios, version
+  [x] Image `vscode` : écrire `./vscode/test-toolchain-vscode.sh` (les deux Scenarios, version
     lue dans le Dockerfile, jamais dupliquée), puis `./vscode/Dockerfile`.
   [x] Ajouter `llvm-tools-preview` + `cargo-llvm-cov` épinglé à `./rust/Dockerfile` ;
     écrire `./rust/test-toolchain-health.sh` (mêmes conditions que `test-toolchain.sh`).

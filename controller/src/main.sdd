@@ -23,6 +23,7 @@ Purpose:
 
 Owns:
   ./main.rs
+  ../tests/main_cli.rs
 
 Can read:
   ./owner.rs
@@ -47,12 +48,13 @@ Structure:
     commentés) ; @main (`#[tokio::main]`, ordre strict : parse → branche `--crds` + return →
     init tracing → log de démarrage → client kube (exit 1 à l'échec) → composition des deux
     images → quatre `Context` + quatre streams `.run(...).for_each(warn)` → @tokio::join!).
-    Aucun module `#[cfg(test)]` n'existe dans le fichier.
+    Un module `#[cfg(test)]` termine le fichier ; les tests qui lancent le binaire vivent dans
+    ../tests/main_cli.rs.
 
 Must:
   Porter en ligne 1 la seule exemption autorisée par /tooling.sdd pour ./main.rs :
-    `#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]` — le harnais garde
-    ces lints en deny hors `cfg(test)`.
+    `#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic,
+    clippy::assert_is_empty))]` — le harnais garde ces lints en deny hors `cfg(test)`.
   Déclarer les cinq modules privés @application, @error, @owner, @project, @sandbox :
     ./main.rs est la racine du crate binaire, aucun autre fichier ne déclare ces modules.
   Dériver @Cli de @clap::Parser avec `#[command(name = "vanyline-controller")]` et exactement
@@ -253,7 +255,7 @@ Handles:
     accidentel documenté, non béni (cf. `[?]`)
 
 Tasks:
-  [ ] Drapeau `--vscode-image` (`/dsd/sandbox/vscode.md#FR-2`) : tests étendus
+  [x] Drapeau `--vscode-image` (`/dsd/sandbox/vscode.md#FR-2`) : tests étendus
     `cli_defauts_compiles_sans_env` et `cli_aide_liste_les_dix_sept_drapeaux`, puis le champ
     et son câblage dans @sandbox::Context (avec la tâche VS Code de ./sandbox.sdd).
   [ ] `--restate-image` / `RESTATE_IMAGE` : défaut `:latest` (revue 2026-10-14) — épingler un
@@ -289,10 +291,6 @@ Tasks:
     sandbox/app préfixés `v` comme les toolchains, ou publication CI aussi en tag nu, ou
     contrat « ces deux env DOIVENT être fournies au déploiement » (défaut leurre + doc comment
     à corriger).
-  [?] Ligne 1 (`cfg_attr(test, allow(...))`) : ./main.rs ne contient AUCUN module
-    `#[cfg(test)]` — l'exemption est aujourd'hui vestigiale. La garder (harnais d'un futur
-    module de tests unitaires de @Cli, cf. tâche harnais ci-dessous) ou la retirer (et retirer
-    la ligne 21 de /tooling.sdd) ?
   [?] Niveau de log par défaut sans `RUST_LOG` : avec la feature `env-filter`, le subscriber
     fmt par défaut filtre a priori en `error` — l'`info` de démarrage serait invisible hors
     `RUST_LOG`. Le déploiement en pose toujours un ; le contrat « démarrage visible » mérite-t-il
@@ -319,7 +317,7 @@ Tasks:
   [ ] Harnais de tests du binaire à trancher avant le premier `implementer` : le crate n'a pas
     de répertoire `tests/` et ./main.rs aucun module `tests`. Proposition : Scenarios
     `crds_imprime_quatre_manifests_et_sort`, `crds_sort_avant_tracing_et_client_kube`,
-    `cli_drapeau_inconnu_exit_2`, `cli_aide_liste_les_seize_drapeaux`,
+    `cli_drapeau_inconnu_exit_2`, `cli_aide_liste_les_dix_sept_drapeaux`,
     `cli_version_absente_rejelee`, `client_kube_injoignable_exit_1` en test d'intégration
     `controller/tests/main_cli.rs` lançant le binaire via
     `env!("CARGO_BIN_EXE_vanyline-controller")` (aucun cluster requis — l'absence de cluster

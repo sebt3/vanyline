@@ -63,7 +63,7 @@ Tasks:
   [x] Ajouter à `tsrs` la génération de `vanyline-health`
     (`cargo test -p vanyline-health --features ts-rs`). — fait et corps de la spec
     aligné sur test.yml, validation validator 2026-10-05.
-  [ ] Ajouter `toolchains-vscode` (`toolchains/vscode/Dockerfile`) à la matrice d'images de
+  [x] Ajouter `toolchains-vscode` (`toolchains/vscode/Dockerfile`) à la matrice d'images de
     `release.yml` (contrat de l'image : `../../toolchains/toolchains.sdd`).
   [ ] Documenter dans la spec de la release (`docs/release-runbook.md`, agent `release`)
     l'interaction entre CI rouge (dette) et tag de release — un tag ne part que sur CI
