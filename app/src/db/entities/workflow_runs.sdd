@@ -25,7 +25,7 @@ Exposes:
     supprimée depuis) ; `definition_name: String` (instantané du nom au lancement) ; `run_id:
     String` (UUID de l'app, unique, sert aux `job_id` des steps shell) ; `run_key: String` (clé du
     workflow Restate) ; `invocation_id: String` (unique) ; `scope: String` ;
-    `triggered_by: String` (`ui` | `agent:<nom>` | `api`) ; `started_at: timestamp UTC`.
+    `triggered_by: String` (`ui` | `agent:<nom>` | `api` | `schedule`) ; `started_at: timestamp UTC`.
   `impl MiryadResource` : `resource_name() == "workflow-runs"`, LECTURE `OwnerOnly`, ÉCRITURE
     `AdminOnly` (aucun client ne crée, modifie ni supprime une ligne par le CRUD générique),
     `owner_column() == Some(Column::OwnerId)`.

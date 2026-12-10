@@ -119,7 +119,21 @@ Scenario: env_secret_masque_dans_l_editeur
   When WorkflowEditor affiche le formulaire de ce step
   Then les quatre premières valeurs sont rendues masquées (`type="password"`, bouton « afficher ») et `LOG_LEVEL` en clair ; le mode source JSON n'est pas modifié
 
+Scenario: planifier un workflow
+  Given un workflow de projet sans planification
+  When l'utilisateur choisit « chaque jour à 03:00 UTC » dans la liste et enregistre
+  Then `PUT …/schedule` avec `daily_at: "03:00"`, et la ligne affiche la prochaine échéance
+
+Scenario: échec d'une exécution planifiée
+  Given une planification portant `last_error`
+  When la liste s'affiche
+  Then l'erreur est visible sur le workflow
+
 Tasks:
+  [ ] Planification (`dsd/app/workflows.md#FR-6`, `FR-7`) : dans `WorkflowList`, un contrôle « Planifier » (aucune,
+    toutes les N heures, chaque jour à HH:MM UTC ; sandbox à choisir pour la portée sandbox ; activer ou
+    suspendre) par `workflowsClient`, la prochaine échéance et la dernière erreur ; `RunList` affiche le
+    déclencheur `schedule` comme « planifié ».
   [x] DÉCIDÉ 2026-10-18 (recommandation validée : assumer le clair dans l'éditeur, mais masquer la valeur (`type="password"` + bouton « afficher ») pour toute clé évoquant un secret ; Scenario `env_secret_masque_dans_l_editeur`) — Valeurs d'`env` des steps shell (revue 2026-10-18) : saisies et affichées en clair dans `WorkflowEditor` — FAIT 2026-10-18 (validateur indépendant PASS, mutations démontrées)
     (champ texte) et en mode source JSON ; la spec n'interdit que les listes et `RunDetail`.
     Recommandation (Claude, 2026-10-18) : assumer (le formulaire sert à éditer ; le rôle de l'utilisateur sur son propre workflow est entier) mais masquer

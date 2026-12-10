@@ -1,0 +1,77 @@
+Spec: Schedule — exécution périodique des workflows
+
+Platform: Rust/vanyline-app — miryad-core 0.5 (feature `workflow`, `workflow::periodic`)
+
+Purpose:
+  La tâche récurrente branchée sur l'horloge durable de miryad-core (`PeriodicJob`) qui lance les workflows planifiés
+  (`dsd/app/workflows.md#FR-6`, `FR-7`, `DEC-1`, `DEC-2`). Aucun utilisateur n'est présent : le run agit sous
+  l'identité du PROPRIÉTAIRE du workflow. Fichier qui touche aux droits.
+
+Owns:
+  ./schedule.rs
+
+References:
+  /dsd/app/workflows.md — `FR-6`, `FR-7`, `DEC-2`
+  ../db/entities/workflow_schedules.sdd ../api/workflows.sdd — @launch_workflow
+  miryad-core `src/workflow/periodic.sdd`
+
+Exposes:
+  @ScheduleJob — `PeriodicJob` de préfixe `vnl-wf`.
+  @cle(schedule) — `"vnl-wf:<id>:<revision>"`.
+  @armer(state, schedule) — démarre la chaîne de cette clé (`start_periodic`, idempotent).
+  @armer_toutes(state) — au démarrage, arme chaque planification active.
+  @prochaine_echeance(schedule, maintenant) — fonction pure : `every_hours` → maintenant plus N heures ; `daily_at`
+    → la prochaine occurrence de `HH:MM` UTC strictement après maintenant.
+
+Handles:
+  `interval(clé)` : ligne absente, désactivée ou de révision différente ⇒ `None` (la chaîne s'arrête : une
+    modification arme une nouvelle clé) ; sinon le délai jusqu'à @prochaine_echeance. Base indisponible ⇒
+    `JobUnavailable`.
+  `tick(clé, due_ms)` : relit la ligne (mêmes conditions d'arrêt) ; `due_ms` déjà noté dans `last_due_ms` ⇒ rien ;
+    sinon noter `last_due_ms` PUIS lancer (au plus une fois par échéance, quitte à en manquer une sur une panne).
+  Lancement : charger l'utilisateur propriétaire depuis la base, et appeler @launch_workflow avec lui,
+    `triggered_by = "schedule"` et la sandbox de la ligne. Toutes les vérifications d'un lancement manuel
+    s'appliquent (propriété du projet, lien avec l'Owner, portée).
+  Succès : `last_run_id` posé, `last_error` vidé. Refus ou échec : `last_error` posé avec l'identifiant et le message
+    (sans secret), trace `warn` ; la planification reste active. Utilisateur supprimé : planification désactivée.
+
+Must:
+  Revérifier les droits à CHAQUE échéance, jamais à partir d'une décision mise en cache.
+  Rendre le refus visible dans la ligne (`last_error`).
+
+Must not:
+  Réutiliser un jeton ou une session d'un utilisateur ; lancer sous l'identité d'un autre que le propriétaire ;
+  rattraper en rafale les échéances manquées pendant un arrêt.
+
+Depends on:
+  miryad-core (`workflow::periodic`), @sea_orm, ../api/workflows.rs.
+
+Scenario: échéance quotidienne
+  Given `daily_at = "03:00"` et l'heure 02:00, puis 03:00 exactement
+  When @prochaine_echeance
+  Then aujourd'hui 03:00, puis demain 03:00
+
+Scenario: lancement sous le propriétaire
+  Given une planification active d'Ana
+  When son échéance tombe
+  Then un run est créé pour Ana, `triggered_by = "schedule"`, `last_run_id` posé
+
+Scenario: lien perdu
+  Given Ana n'est plus liée à l'Owner du projet
+  When l'échéance tombe
+  Then aucun run, `last_error` renseigné, la planification reste
+
+Scenario: échéance rejouée
+  Given un `tick` déjà exécuté pour `due_ms`
+  When il est rejoué
+  Then aucun second run
+
+Scenario: planification modifiée
+  Given une chaîne de révision 1 et une ligne passée en révision 2
+  When `interval` est interrogé pour l'ancienne clé
+  Then `None`
+
+Tasks:
+  [ ] Tests d'abord, puis `schedule.rs` ; lier `Periodic` à l'endpoint et appeler @armer_toutes (./runtime.sdd).
+    Après la montée 0.5.0.
+  [?] Vérifier que la clé `vnl-wf:<id>:<revision>` (deux `:`) est acceptée par `start_periodic`.

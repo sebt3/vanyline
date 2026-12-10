@@ -69,3 +69,4 @@ Tasks:
       avec les migrations) — en cours, une spec par fichier enfant.
   [ ] Toolsets personnels : `pub mod screen_toolsets;` (./screen_toolsets.sdd).
   [ ] Artefacts : `pub mod artifacts;` (./artifacts.sdd).
+  [ ] Planification : `pub mod workflow_schedules;` (./workflow_schedules.sdd).

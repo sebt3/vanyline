@@ -1,0 +1,34 @@
+Spec: Workflow Schedules Entity — la planification d'un workflow
+
+Platform: Rust/vanyline-app/sea-orm
+
+Purpose:
+  Table `vanyline_workflow_schedules` : au plus une planification par workflow rattaché à un projet
+  (`dsd/app/workflows.md#FR-6`). Lue par l'horloge (../../workflow/schedule.sdd), écrite par les routes
+  (../../api/schedules.sdd). Pas une ressource CRUD générique : écrire doit aussi armer l'horloge.
+
+Owns:
+  ./workflow_schedules.rs
+
+Exposes:
+  @Model : `id: i32`, `owner_id: i32` (le propriétaire du workflow), `project_workflow_id: i32` (unique),
+    `sandbox_name: Option<String>`, `every_hours: Option<i32>`, `daily_at: Option<String>` (`HH:MM`, UTC),
+    `enabled: bool`, `revision: i32`, `last_due_ms: Option<i64>`, `last_run_id: Option<String>`,
+    `last_error: Option<String>`.
+
+Must:
+  Exactement un de `every_hours` et `daily_at` est posé.
+
+Must not:
+  Implémenter `MiryadResource`.
+
+Depends on:
+  @sea_orm.
+
+Scenario: une planification par workflow
+  Given une ligne pour un workflow
+  When une seconde est insérée pour le même
+  Then la base la refuse
+
+Tasks:
+  [ ] Test d'abord, puis `workflow_schedules.rs`.

@@ -182,3 +182,5 @@ Scenario: politique_proprietaire_seul
     `workflow_policy`/`resource` de miryad-core ; réécrit au niveau verrouillable hors
     cluster à la validation W3 2026-10-10 — la preuve deux utilisateurs sur `real_db()`
     est planifiable quand ./api/workflows.rs branche les définitions)
+  [ ] Planification : lier le service `Periodic` de miryad-core à l'endpoint avec @ScheduleJob (./schedule.sdd), puis
+    @armer_toutes après l'enregistrement auprès de Restate.

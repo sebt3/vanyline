@@ -66,3 +66,4 @@ Scenario: moteur_non_configure
   Given une app démarrée sans `VNL_RESTATE_ADMIN_URL`
   When elle sert des requêtes
   Then aucun port d'endpoint Restate n'est ouvert et les routes de workflow répondent `503`
+  [ ] Planification : `mod schedule;` (./schedule.sdd).

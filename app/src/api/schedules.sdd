@@ -1,0 +1,57 @@
+Spec: Schedules API — planifier un workflow
+
+Platform: Rust/vanyline-app/bin — axum (handlers montés par `./mod.rs`)
+
+Purpose:
+  Lire, poser et retirer la planification d'un workflow de projet (`dsd/app/workflows.md#FR-6`).
+
+Owns:
+  ./schedules.rs
+
+References:
+  ./workflows.sdd — même scoping utilisateur ↔ projet ↔ workflow
+  ../workflow/schedule.sdd — armement
+
+Exposes:
+  `GET /projects/{project}/workflows/{id}/schedule` -> 200 @ScheduleView ou 404 `VNL-APP-SCH-001` (aucune).
+  `PUT …/schedule` — corps @ScheduleRequest `{ every_hours?, daily_at?, sandbox?, enabled }` -> 200 @ScheduleView.
+  `DELETE …/schedule` -> 204.
+  @ScheduleView `{ every_hours, daily_at, sandbox, enabled, last_run_id, last_error, next_at }`.
+
+Raises:
+  `VNL-APP-SCH-002` (422) : ni ou les deux de `every_hours` et `daily_at` ; `every_hours` hors de 1 à 168 ;
+    `daily_at` qui n'est pas `HH:MM` ;
+  `VNL-APP-SCH-003` (422) : workflow de portée sandbox sans `sandbox` du projet, ou `sandbox` sur un workflow de
+    portée projet ;
+  404 du workflow ou du projet d'autrui, comme ./workflows.sdd.
+
+Must:
+  Le propriétaire de la planification est le propriétaire du workflow.
+  `PUT` incrémente `revision`, vide `last_error`, écrit puis arme la chaîne ; un échec d'armement rend une erreur et
+    laisse la ligne (le démarrage la réarmera).
+
+Must not:
+  Accepter un `owner_id` ou un champ `last_*`.
+
+Scenario: poser puis relire
+  Given un workflow de projet
+  When `PUT` avec `daily_at: "03:00"` puis `GET`
+  Then la planification est rendue avec la prochaine échéance
+
+Scenario: formes refusées
+  Given les deux champs, aucun, `every_hours: 0`, `daily_at: "25:00"`
+  When `PUT`
+  Then 422 `VNL-APP-SCH-002`
+
+Scenario: portée sandbox
+  Given un workflow de portée sandbox
+  When `PUT` sans `sandbox`, puis avec une sandbox d'un autre projet
+  Then 422 `VNL-APP-SCH-003`
+
+Scenario: le workflow d'autrui
+  Given un workflow d'un autre utilisateur
+  When les trois routes sont appelées
+  Then 404
+
+Tasks:
+  [ ] Tests d'abord, puis `schedules.rs` et son montage dans `./mod.rs`.

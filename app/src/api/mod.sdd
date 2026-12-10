@@ -321,3 +321,4 @@ Tasks:
   [x] Double mécanisme de montage sous `/api/v1` — SOLDÉ en C3 (2026-11-12) :
       @api_v1_router retiré, il ne reste que le @merge de chemins complets dans
       `../main.rs` ; le risque d'éclipse n'a plus de second mécanisme.
+  [ ] Planification : monter les trois routes de ./schedules.sdd.

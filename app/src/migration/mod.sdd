@@ -186,3 +186,4 @@ Scenario: la paire complète de migrations s'applique contre un vrai schéma
   Then la requête réussit et retourne un résultat vide — le schéma est réellement utilisable, pas seulement « non paniqué »
   [ ] Toolsets personnels : inscrire `m20261210_000001_create_vanyline_screen_toolsets` en dernier.
   [ ] Artefacts : inscrire `m20261210_000002_create_vanyline_artifacts` après celle des toolsets par écran.
+  [ ] Planification : inscrire `m20261210_000003_create_vanyline_workflow_schedules` après celle des artefacts.
