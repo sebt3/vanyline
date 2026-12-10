@@ -36,7 +36,7 @@ Can read:
 Exposes:
   @Config — struct publique, derives @Parser, @Debug, @Clone, nom de commande
     `vanyline-sandbox`, `about` « Sandbox server — MCP, git, editor WebSocket, Owner-token secured ».
-    Dix-sept champs `pub` (17ᵉ : `health_base_ref`, H3b 2026-10-10) :
+    Vingt champs `pub` (les trois derniers : VS Code) :
     - @Config::listen : `--listen` / `MCP_LISTEN` / `0.0.0.0:3000` — adresse du port principal
       (MCP, git, éditeur, `/code-health`), parsée en @SocketAddr par ./main.rs
     - @Config::tls_cert, @Config::tls_key : `--tls-cert`/`MCP_TLS_CERT`, `--tls-key`/`MCP_TLS_KEY` /
@@ -78,6 +78,13 @@ Exposes:
     - @Config::restate_ingress_url : `--restate-ingress-url` / `VNL_RESTATE_INGRESS_URL` / absent — URL
       d'ingress du Restate de l'application, seule destination des callbacks d'awakeable de
       ./jobs.sdd ; absente ⇒ les jobs fonctionnent sans callback (le worker interroge)
+    - @Config::vscode_bin : `--vscode-bin` / `VNL_VSCODE_BIN` / absent — binaire code-server ;
+      sa présence active VS Code (./vscode/mod.sdd), posé par le controller
+    - @Config::vscode_state_dir : `--vscode-state-dir` / `VNL_VSCODE_STATE_DIR` / absent — état de
+      VS Code propre à cette sandbox, posé par le controller avec `vscode_bin`
+    - @Config::vscode_shared_dir : `--vscode-shared-dir` / `VNL_VSCODE_SHARED_DIR` /
+      `/home/vanyline/.local/share/vanyline-vscode/shared` — réglages et extensions communs aux
+      sandboxes de l'Owner
   @JwksSource — enum { Url(String), File(PathBuf) } et @Config::jwks_source(&self) ->
     @JwksSource : `File` si `jwks_file` est posé, sinon `Url` (valeur posée, sinon
     @DEFAULT_JWKS_URL).
@@ -96,6 +103,8 @@ Raises:
     4. `token_audience` vide ou blanc : `token_audience must not be empty`
     5. `jwks_url` ET `jwks_file` posés simultanément : `--jwks-url and --jwks-file are mutually exclusive`
     6. `jwks_url` ou `jwks_file` posé mais vide : `jwks source must not be empty`
+    7. `vscode_bin` ou `vscode_state_dir` posé mais vide : `vscode paths must not be empty`
+    8. `vscode_bin` posé sans `vscode_state_dir` : `--vscode-state-dir (or VNL_VSCODE_STATE_DIR) is required with --vscode-bin`
   Erreurs clap (drapeau inconnu, valeur manquante) : sortie du processus avec le code 2.
 
 Must:
@@ -133,6 +142,8 @@ Tasks:
   [?] `@Config` dérive `Clone` ; vérifier avant nettoyage que seuls les tests des modules pairs
     en dépendent.
   [ ] Convertir chaque Scenario en test taggé par son titre, compilé, vu échouer, puis vert.
+  [ ] VS Code : ajouter les champs `vscode_bin`, `vscode_state_dir`, `vscode_shared_dir` et les
+    validations 7 et 8.
 
 Done when:
   Chaque Scenario a un test vert ; aucune trace des champs et helpers supprimés ne subsiste
@@ -197,3 +208,18 @@ Scenario: cooldown_par_defaut
   Given aucun drapeau
   When @Config est parsée
   Then `health_cooldown_secs` vaut `30`
+
+Scenario: vscode_inactif_par_defaut
+  Given aucun drapeau ni env VS Code
+  When @Config est parsée puis validée
+  Then `vscode_bin` et `vscode_state_dir` sont absents, `vscode_shared_dir` vaut `/home/vanyline/.local/share/vanyline-vscode/shared`, et la validation passe
+
+Scenario: vscode_sans_repertoire_d_etat_refuse
+  Given une configuration valide avec `vscode_bin` et sans `vscode_state_dir`
+  When @Config::validate
+  Then échec `--vscode-state-dir (or VNL_VSCODE_STATE_DIR) is required with --vscode-bin`
+
+Scenario: vscode_chemin_vide_refuse
+  Given `vscode_bin = ""`
+  When @Config::validate
+  Then échec `vscode paths must not be empty`

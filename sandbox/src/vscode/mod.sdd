@@ -1,0 +1,153 @@
+Spec: VS Code
+
+Platform: Rust/vanyline-sandbox/axum/tokio
+
+Purpose:
+  Porte d'entrée de VS Code dans la sandbox (/dsd/sandbox/vscode.md) : les routes `/vscode/`
+  du port principal. Ce module décide QUI passe : option active ou non, échange d'un ticket à
+  usage unique contre une session navigateur, contrôle de la session et de l'origine. Il ne
+  gère ni le stockage des sessions (./session.sdd), ni le processus code-server
+  (./process.sdd), ni le transport (./proxy.sdd).
+  C'est un contrat de sécurité : derrière cette garde il y a un terminal.
+
+Owns:
+  ./mod.rs
+  ../../tests/vscode.rs (tests d'intégration des quatre fichiers de ./)
+
+Can modify:
+  ../lib.rs
+  ../main.rs (la construction du champ `vscode` d'@AppState, rien d'autre)
+  ../../Cargo.toml
+  /Cargo.lock
+  ../mcp.rs, ../tools_impl.rs, ../ws/fs.rs, ../ws/lsp.rs, ../ws/terminal.rs, ../ws/ticket.rs
+    (la ligne du champ `vscode` dans les `mod tests` seulement)
+  ../../tests/auth.rs, ../../tests/health.rs, ../../tests/http.rs, ../../tests/jobs.rs
+    (lignes de champ seulement)
+
+Can read:
+  ./session.sdd
+  ./process.sdd
+  ./proxy.sdd
+  ../lib.sdd
+  ../config.sdd
+  ../ws/ticket.sdd
+  /dsd/sandbox/vscode.md
+
+Exposes:
+  @VsCode — état du module, construit par `VsCode::new(config: &Config)` : le magasin de
+    sessions (@session::SessionStore) et, si l'option est active, le superviseur
+    (@process::Supervisor). Tenu par @AppState derrière un @Arc.
+  @VsCode::enabled — vrai si et seulement si @Config::vscode_bin est posé.
+  @handle_vscode — handler unique de toutes les méthodes sur `/vscode`, `/vscode/` et
+    `/vscode/{*path}`.
+  @VsCodeError — rejets, rendus en JSON `{"error": "<identifiant>: <message>"}` :
+    `VNL-SBX-VSC-001: missing or expired session` (401)
+    `VNL-SBX-VSC-002: origin refused` (403)
+    `VNL-SBX-VSC-003: code-server failed to start` (502)
+    `VNL-SBX-VSC-004: code-server unreachable` (502)
+
+Must:
+  Traiter chaque requête dans cet ordre, la première règle qui s'applique l'emporte :
+    1. option inactive : `404` sans corps, quels que soient la méthode, le chemin, le ticket
+      et le cookie ;
+    2. chemin exactement `/vscode` : `308` vers `/vscode/`, query conservée telle quelle ;
+    3. `GET` sur exactement `/vscode/` avec un paramètre de query `ticket` : échange du ticket ;
+    4. cookie de session absent, inconnu ou expiré : `401` `VNL-SBX-VSC-001` ;
+    5. requête soumise au contrôle d'origine et origine refusée : `403` `VNL-SBX-VSC-002` ;
+    6. superviseur : code-server démarré (@Supervisor::ensure_running), sinon `502`
+      `VNL-SBX-VSC-003` ;
+    7. relais (./proxy.sdd) ; son échec rend `502` `VNL-SBX-VSC-004`.
+  Échange du ticket : racheter par @TicketStore::redeem (le même magasin que les WebSocket de
+    l'éditeur, ../ws/ticket.sdd). Rachat réussi : ouvrir une session et répondre `302` avec
+    `Location: /vscode/`, le `Set-Cookie` de ./session.sdd, `Cache-Control: no-store` et
+    `Referrer-Policy: no-referrer`. Rachat refusé : `401` avec l'enveloppe
+    `VNL-SBX-WS-002` de ../ws/ticket.sdd, sans `Set-Cookie`, même si la requête porte un cookie
+    valide.
+  Extraire le ticket avec les mêmes règles que ../ws/ticket.sdd (découpage brut, première
+    occurrence, sans percent-décodage).
+  Soumettre au contrôle d'origine toute requête qui demande un upgrade WebSocket, et toute
+    requête dont la méthode n'est ni `GET`, ni `HEAD`, ni `OPTIONS`.
+  Accepter une origine si et seulement si l'en-tête `Origin` vaut `https://` suivi de la valeur
+    de l'en-tête `Host` de la requête (autorité de l'URI en HTTP/2), comparaison insensible à la
+    casse. `Origin` absent, `null`, en `http://`, ou `Host` absent : refus.
+  Ne pas couper un WebSocket déjà ouvert quand sa session expire : l'expiration s'applique aux
+    requêtes suivantes.
+  Évaluer la session et l'origine AVANT tout lancement de processus : une requête rejetée ne
+    démarre rien.
+
+Must not:
+  Accepter sous `/vscode/` le jeton d'Owner à la place de la session : @auth::require_auth ne
+    couvre pas ces routes.
+  Accepter le cookie de session sur une autre route du serveur.
+  Journaliser un ticket, une valeur de cookie ou un en-tête `Cookie`.
+  Ajouter un drapeau qui désactive la session ou le contrôle d'origine.
+
+Depends on:
+  ./session.rs — @SessionStore
+  ./process.rs — @Supervisor
+  ./proxy.rs — @relay
+  ../ws/ticket.rs — @TicketStore::redeem, @WsAuthError::InvalidTicket
+  ../config.rs — @Config
+
+Tasks:
+  [ ] Écrire les tests des Scenario, les voir échouer, implémenter.
+  [ ] Mettre à jour /dsd/sandbox/access.md : seconde voie d'entrée (ticket puis cookie, limitée
+    à `/vscode/`).
+
+Done when:
+  Chaque Scenario a un test vert portant son titre.
+  La batterie complète du workspace est verte.
+
+Scenario: vscode_inactif_repond_404
+  Given un @build_app dont la config ne pose pas `vscode_bin`
+  When `GET /vscode`, `GET /vscode/`, `GET /vscode/?ticket=<ticket valide>`, `POST /vscode/x`
+  Then quatre `404`
+  And le ticket reste rachetable
+
+Scenario: vscode_sans_slash_redirige
+  Given VS Code actif
+  When `GET /vscode?ticket=abc`
+  Then `308` avec `Location: /vscode/?ticket=abc`
+
+Scenario: ticket_valide_ouvre_une_session
+  Given VS Code actif et un ticket émis dans le @TicketStore
+  When `GET /vscode/?ticket=<ticket>`
+  Then `302` avec `Location: /vscode/`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`
+  And un `Set-Cookie` `__Host-vnl-vscode=…`
+  And aucun processus code-server n'est lancé
+
+Scenario: ticket_rejoue_est_refuse
+  Given un ticket déjà échangé
+  When `GET /vscode/?ticket=<ticket>` une seconde fois, avec le cookie obtenu
+  Then `401` `VNL-SBX-WS-002` sans `Set-Cookie`
+
+Scenario: sans_session_401
+  Given VS Code actif
+  When `GET /vscode/` sans cookie, puis avec `Cookie: __Host-vnl-vscode=inconnu`, puis avec un jeton d'Owner valide en `Authorization`
+  Then trois `401` `VNL-SBX-VSC-001`
+  And aucun processus code-server n'est lancé
+
+Scenario: cookie_sans_valeur_hors_de_vscode
+  Given une session ouverte
+  When `POST /mcp` puis `GET /git/status` avec le seul cookie de session
+  Then deux `401`
+
+Scenario: websocket_d_une_autre_origine_refuse
+  Given une session ouverte et `Host: a.sandboxes.example`
+  When un upgrade WebSocket sous `/vscode/` avec `Origin: https://b.sandboxes.example`, puis sans `Origin`, puis avec `Origin: http://a.sandboxes.example`, puis avec `Origin: null`
+  Then quatre `403` `VNL-SBX-VSC-002`
+
+Scenario: mutation_d_une_autre_origine_refusee
+  Given une session ouverte
+  When `POST /vscode/x` avec l'`Origin` d'une autre sandbox
+  Then `403` `VNL-SBX-VSC-002`
+
+Scenario: lecture_sans_origine_acceptee
+  Given une session ouverte et un code-server factice sur la socket
+  When `GET /vscode/x` sans en-tête `Origin`
+  Then la réponse est celle du code-server factice
+
+Scenario: demarrage_impossible_rend_502
+  Given une session ouverte et `vscode_bin` pointant un fichier inexistant
+  When `GET /vscode/`
+  Then `502` `VNL-SBX-VSC-003`

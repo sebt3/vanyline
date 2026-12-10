@@ -1,0 +1,100 @@
+Spec: VS Code Proxy
+
+Platform: Rust/vanyline-sandbox/axum/hyper
+
+Purpose:
+  Relais HTTP et WebSocket du port principal vers la socket Unix de code-server. Transport
+  seul : à l'arrivée ici, la requête est déjà autorisée (./mod.sdd).
+
+Owns:
+  ./proxy.rs
+
+Can read:
+  ./mod.sdd
+  ./session.sdd
+  /spikes/vscode/README.md
+
+Exposes:
+  @relay(socket: &Path, request: Request) -> Result<Response, RelayError>.
+
+Must:
+  Retirer le préfixe `/vscode` du chemin : `/vscode/` devient `/`, `/vscode/a/b?q=1` devient
+    `/a/b?q=1`. Le reste du chemin et la query sont transmis octet pour octet.
+  Transmettre la méthode, le corps et les en-têtes, `Host` et `Origin` compris (code-server
+    compare lui aussi l'origine à l'hôte).
+  Retirer avant transmission le cookie de session (@strip_session_cookie) et l'en-tête
+    `Authorization` : le code exécuté dans VS Code ne doit recevoir ni l'un ni l'autre.
+  Retirer, à l'aller et au retour, les en-têtes propres à un saut (`Connection`, `Keep-Alive`,
+    `Proxy-*`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` et ceux que `Connection` nomme),
+    sauf pour un upgrade où `Connection: upgrade` et `Upgrade` sont conservés.
+  Rendre le statut, les en-têtes et le corps de code-server, redirections comprises (elles sont
+    relatives et restent donc sous `/vscode/`). Retirer de la réponse tout `Set-Cookie` qui
+    nomme @SESSION_COOKIE.
+  Transmettre les corps en flux, dans les deux sens, sans les charger en entier en mémoire.
+  Pour un upgrade accepté par code-server (`101`), rendre le `101` au navigateur puis copier les
+    octets dans les deux sens jusqu'à la fermeture d'un côté, et fermer alors l'autre.
+  Ouvrir une connexion par requête.
+
+Must not:
+  Interpréter ou réécrire un corps, ou une trame WebSocket.
+  Suivre une redirection.
+  Imposer un délai maximal à une réponse en cours ou à un WebSocket ouvert.
+  Se connecter ailleurs qu'à la socket reçue en paramètre, quel que soit le chemin ou l'en-tête
+    `Host`.
+
+Depends on:
+  ./session.rs — @strip_session_cookie, @SESSION_COOKIE
+  `hyper` — client HTTP/1 et upgrade ; `hyper-util` — @TokioIo (dépendances directes à ajouter,
+    déjà présentes dans le lockfile via axum)
+  `tokio` — @UnixStream, @io::copy_bidirectional
+
+Raises:
+  @RelayError — connexion à la socket impossible ou échange HTTP interrompu avant les en-têtes de
+    réponse.
+
+Tasks:
+  [ ] Écrire les tests des Scenario contre un serveur factice sur socket Unix, les voir échouer,
+    implémenter.
+
+Done when:
+  Chaque Scenario a un test vert portant son titre.
+
+Scenario: prefixe_retire
+  Given un serveur factice qui renvoie le chemin reçu
+  When `GET /vscode/` puis `GET /vscode/a%20b/c?q=1&r=%2F`
+  Then il reçoit `/` puis `/a%20b/c?q=1&r=%2F`
+
+Scenario: hote_et_origine_conserves
+  Given un serveur factice qui renvoie les en-têtes reçus
+  When une requête avec `Host: a.sandboxes.example` et `Origin: https://a.sandboxes.example`
+  Then il les reçoit inchangés
+
+Scenario: secrets_non_transmis
+  Given une requête avec le cookie de session, un cookie `a=1` et un `Authorization`
+  When elle est relayée
+  Then le serveur factice reçoit `Cookie: a=1` et aucun `Authorization`
+
+Scenario: statut_et_redirection_rendus_tels_quels
+  Given un serveur factice qui répond `302` `Location: ./?folder=/w`
+  When la requête est relayée
+  Then le client reçoit ce `302` et ce `Location`
+
+Scenario: cookie_de_session_non_ecrasable
+  Given un serveur factice qui répond avec `Set-Cookie: __Host-vnl-vscode=x` et `Set-Cookie: b=2`
+  When la réponse est relayée
+  Then seul `b=2` reste
+
+Scenario: corps_volumineux_relaye
+  Given un serveur factice qui renvoie le corps reçu
+  When un `POST` de 8 Mio est relayé
+  Then le corps revient identique
+
+Scenario: websocket_relaye_dans_les_deux_sens
+  Given un serveur factice WebSocket qui répond en écho
+  When un client ouvre un WebSocket à travers le relais, envoie un message et ferme
+  Then il reçoit l'écho, et le serveur factice voit la connexion fermée
+
+Scenario: socket_absente
+  Given un chemin sans socket
+  When une requête est relayée
+  Then @RelayError

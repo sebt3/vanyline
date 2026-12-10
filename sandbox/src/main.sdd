@@ -73,7 +73,7 @@ Must:
       en attente bornée au bind, échec propagé (fatal) ; 6) @AuthState::new(config.clone()) ; 7)
       @LspManager::from_env(config.sandbox_root.clone()) ; 8) @fs_push_channels() ;
       9) littéral @AppState { config, auth, tickets: @TicketStore::new(), lsp,
-      fs_events, fs_flush } ; 10) @build_app(state) ; 11) parse de `listen` +
+      fs_events, fs_flush, vscode: @VsCode::new(&config), … } ; 10) @build_app(state) ; 11) parse de `listen` +
       `tracing::info!("listening on {addr}")` ; 12) branch TLS ; 13)
       @telemetry::shutdown_otel() puis `Ok(())`.
   Partager une UNIQUE instance de @Config derrière @Arc, clonée vers @AuthState et vers

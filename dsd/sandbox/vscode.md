@@ -7,8 +7,8 @@ code-server. Le binaire arrive par une image montée en volume, comme une toolch
 pod ; le serveur de la sandbox le relaie sur son port principal sous `/vscode/`, après avoir échangé un ticket à usage
 unique contre un cookie de session.
 
-Statut : **proposition** (2026-12-10). Specs de l'image, de la CRD et du controller rédigées, à relire ; celles du
-relais, de l'app et du frontend restent à écrire.
+Statut : **proposition** (2026-12-10). Image, CRD et controller implémentés ; specs du serveur de la sandbox rédigées,
+à relire ; celles de l'app et du frontend restent à écrire.
 
 ## Problème et objectif
 
@@ -125,8 +125,9 @@ Hors périmètre, par décision :
     - **Verified by:** `AC-4`
 
 - **FR-8 - MUST:** Le cookie est `__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`, de valeur aléatoire opaque. La
-  session vit en mémoire du serveur, expire après 12 h sans requête et disparaît avec le pod.
-    - **Source:** proposition ; le préfixe `__Host-` empêche une sandbox voisine de poser un cookie pour celle-ci
+  session vit en mémoire du serveur, expire après 12 h sans requête et au plus tard 7 jours après son ouverture, et
+  disparaît avec le pod. Un WebSocket déjà ouvert n'est pas coupé à l'expiration.
+    - **Source:** durée absolue : décision du développeur, 2026-12-10. Le reste : proposition ; le préfixe `__Host-` empêche une sandbox voisine de poser un cookie pour celle-ci
       (CON-3)
     - **Verified by:** `AC-4`
 
@@ -136,9 +137,10 @@ Hors périmètre, par décision :
     - **Verified by:** `AC-5`
 
 - **FR-10 - MUST:** Les extensions et les réglages utilisateur (`settings.json`) sont conservés sur le home de
-  l'Owner, communs à toutes ses sandboxes : ils survivent à la suppression du pod. Tout le reste (répertoire de
-  données, socket IPC, bases SQLite, y compris celle que `VSCODE_PORTABLE` déplace) est propre à chaque sandbox,
-  sur ce même home, sous `.local/share/vanyline-vscode/sandboxes/<sandbox>`.
+  l'Owner, communs à toutes ses sandboxes : ils survivent à la suppression du pod. Le reste de l'état (répertoire de
+  données, bases SQLite, y compris celle que `VSCODE_PORTABLE` déplace) est propre à chaque sandbox, sur ce même home,
+  sous `.local/share/vanyline-vscode/sandboxes/<sandbox>`. Les sockets sont dans `/tmp`, locales au pod : leur chemin
+  est limité à 108 octets, et code-server ne crée pas sa socket IPC au-delà (constaté le 2026-12-10).
     - **Source:** décision du développeur, 2026-12-10 ; essai `spikes/vscode/`
     - **Verified by:** `AC-6`
 
@@ -154,9 +156,10 @@ Hors périmètre, par décision :
   (`/ws/terminal`, `/ws/fs`). Les extensions exécutent du code arbitraire dans le pod, borné comme le reste
   (`sandbox/threat-model`).
 - **Ce qui change :** une capacité de 30 s à usage unique est remplacée, pour cette voie, par une session de longue
-  durée portée par un cookie. D'où `__Host-`, `HttpOnly`, la vérification d'`Origin` et l'expiration d'inactivité.
+  durée portée par un cookie. D'où `__Host-`, `HttpOnly`, la vérification d'`Origin`, l'expiration d'inactivité et la
+  durée de vie absolue.
 - **Pas de révocation :** retirer à un utilisateur son lien avec un Owner ne ferme pas une session déjà ouverte avant
-  son expiration ou la suppression du pod (`OI-3`).
+  son expiration (7 jours au plus) ou la suppression du pod, et un WebSocket déjà ouvert lui survit (`OI-3`).
 - **Socket locale :** tout processus du pod peut parler à code-server. Il a déjà les mêmes droits.
 - **Journalisation :** ni le ticket ni le cookie ne sont journalisés (`sandbox/access`, Sécurité).
 
@@ -215,16 +218,22 @@ est conservé, code-server comparant lui aussi l'`Origin`.
       Les verrous de fichiers sur un volume réseau entre deux nœuds n'ont pas été éprouvés.
     - **Source:** décision du développeur, 2026-12-10 ; essai `spikes/vscode/`
 
+- **DEC-6 - Workspace Trust conservé**
+    - **Context:** un dépôt cloné peut déclarer des tâches lancées à l'ouverture, avec accès au home partagé de l'Owner.
+    - **Decision:** code-server est lancé sans `--disable-workspace-trust`.
+    - **Consequences:** VS Code demande confirmation à la première ouverture d'un dossier.
+    - **Source:** décision du développeur, 2026-12-10
+
 ## Réalisation SpecDD
 
-Dans l'ordre. Les points 1 à 3 sont rédigés, pas implémentés.
+Dans l'ordre. Les points 1 à 3 sont implémentés, le point 4 est rédigé.
 
 1. Image : `toolchains/toolchains.sdd` et sa publication (`/.github/workflows/workflows.sdd`).
 2. CRD : `crds/src/lib.sdd` (`SandboxSpec.vscode`).
 3. Controller : `controller/src/sandbox.sdd` (volume, environnement, empreinte) et `controller/src/main.sdd`
    (`--vscode-image`).
-4. Sandbox : nouvelle spec du relais et de la session ; amendements de `sandbox/src/lib.sdd` (routes) et
-   `sandbox/src/config.sdd`.
+4. Sandbox : `sandbox/src/vscode/` (`mod.sdd`, `session.sdd`, `process.sdd`, `proxy.sdd`) ; amendements de
+   `sandbox/src/lib.sdd`, `config.sdd` et `main.sdd`.
 5. App : `app/src/api/sandboxes.sdd` (champ à la création et dans la lecture).
 6. Frontend : case à la création, bouton d'ouverture.
 
@@ -258,8 +267,8 @@ Dans l'ordre. Les points 1 à 3 sont rédigés, pas implémentés.
 - **OI-6 - État des sandboxes supprimées:** il reste sur le home, personne ne le nettoie. **TBD.**
 - **OI-2 - Serveurs de langage:** les extensions apportent les leurs. **TBD :** faire pointer les réglages par défaut
   vers les binaires des toolchains (`rust-analyzer`, `pyright`).
-- **OI-3 - Révocation:** **TBD :** accepter l'expiration d'inactivité comme seule borne, ou ajouter une durée de vie
-  absolue.
+- **OI-3 - Révocation:** pas de révocation immédiate ; la durée de vie de 7 jours borne les nouvelles requêtes, pas un
+  WebSocket resté ouvert. **TBD** si ce n'est pas assez.
 - **OI-4 - Extensions préinstallées:** **TBD :** aucune, ou un jeu par toolchain embarqué dans l'image.
 - **OI-5 - Accès sans Application:** sans Ingress, pas de VS Code (`sandbox/editor#OI-7`). **TBD.**
 

@@ -39,6 +39,10 @@ Must:
     ils sont sur le port d'exploitation (@build_ops_app, plus bas).
     Upgrade WS protégées par @ws::ticket::ws_auth_middleware (couche par route, pas par groupe) :
     `GET /ws/fs`, `GET /ws/terminal`, `GET /ws/lsp/{toolchain}`.
+    VS Code, toutes méthodes, vers @vscode::handle_vscode : `/vscode`, `/vscode/`,
+    `/vscode/{*path}`. Ces routes ne portent ni @require_auth ni la garde WS : leur garde
+    (ticket puis cookie de session) est celle de ./vscode/mod.sdd, et elles rendent `404`
+    quand VS Code est inactif.
   Ordre des couches de @build_app, requête de l'extérieur vers l'intérieur : @TraceLayer
     (ajoutée en dernier = la plus externe), puis @track_metrics, puis la garde d'auth de la
     route (@require_auth des routes protégées, @ws_auth_middleware des routes WS), puis le
@@ -90,7 +94,8 @@ Must:
   @track_metrics incrémente le compteur @metrics `http_requests_total` (labels `method`,
     `path`, `status`) et observe l'histogramme `http_request_duration_seconds` (labels
     `method`, `path`) pour toute requête traversant le router principal, réponses d'erreur
-    (401, 404, 405) comprises, et rend la réponse inchangée.
+    (401, 404, 405) comprises, et rend la réponse inchangée. Le label `path` vaut `/vscode`
+    pour `/vscode` et tout chemin sous `/vscode/` : VS Code sert des centaines de fichiers.
   Sous `cfg(test)` uniquement, le crate root lève `clippy::unwrap_used` et
     `clippy::expect_used` pour tout le crate (`#![cfg_attr(test, allow(…))]`), pas seulement
     sous des `mod tests` — exemption au harnais de ../../tooling.sdd, à tracer.
@@ -104,6 +109,7 @@ Must not:
   Rendre reachable une route protégée (table ci-dessus) sans que @auth::require_auth s'exécute :
     il n'existe aucun mode de contournement (./auth.sdd) — tout accès sans jeton d'Owner
     valide est une faille de câblage.
+  Appliquer une limite de taille de corps ou un délai aux routes VS Code.
   Monter `/health`, `/metrics` ou toute route non authentifiée sur le router principal,
     ou une route protégée sur le port d'exploitation.
   Ouvrir un upgrade WS sur `/ws/fs`, `/ws/terminal` ou `/ws/lsp/{toolchain}` sans ticket
@@ -124,6 +130,7 @@ Depends on:
   ./auth.rs — @AuthState, @AuthInfo, @require_auth (garde des routes protégées)
   ./ws/ticket.rs — @TicketStore, @TicketClaims, @TICKET_TTL_SECS, @ws_auth_middleware, @WsAuthError
   ./ws/fs.rs — @handle_ws_fs ; ./ws/terminal.rs — @handle_ws_terminal ; ./ws/lsp.rs — @handle_ws_lsp
+  ./vscode/mod.rs — @VsCode (tenu dans @AppState, champ `vscode`), @handle_vscode
   ./mcp.rs — @mcp::handle (JSON-RPC MCP)
   ./health.rs — handlers `/code-health/*` (./health.sdd)
   ./git.rs — les seize handlers git routés ici sur seize routes (contrat propre à ./git.sdd)
@@ -136,7 +143,7 @@ Depends on:
 
 Exposes:
   Modules publics du crate (racine de modules, chacun sous sa spec) : @auth, @config, @git,
-    @lsp, @lsp_client, @maint, @mcp, @telemetry, @tools_impl, @venv, @ws.
+    @lsp, @lsp_client, @maint, @mcp, @telemetry, @tools_impl, @venv, @vscode, @ws.
   @AppState — état partagé (`config`, `auth`, `tickets`, `lsp`, `fs_events`, `fs_flush`, et
     l'état de santé du code de ./health.sdd), `Clone`.
   @LspManager — réexportation de @crate::lsp::LspManager à la racine du crate.
@@ -205,6 +212,8 @@ Handles:
     compilation, pas à l'exécution.
 
 Tasks:
+  [ ] VS Code : monter les routes `/vscode`, ajouter le champ @AppState `vscode`, normaliser le
+    label de métrique.
   [ ] Relecture par Sébastien — spec produite en reverse-engineering ; le comportement
     accidentel ne devient contrat qu'après cette relecture (`.specdd/bootstrap.project.md`).
   [ ] Cartographie couverture existante (à re-tagger par les titres de Scenario ; noms
@@ -291,6 +300,11 @@ Done when:
   Les décisions `[?]`/`[!]` sont tranchées par Sébastien et reflétées dans la spec.
   La batterie complète (`cargo check/test/build`, clippy `--all-targets -D warnings`,
     fmt) est verte sur le workspace.
+
+Scenario: metriques_vscode_sur_un_seul_chemin
+  Given le recorder Prometheus installé et un @build_app
+  When `GET /vscode/static/a-unique.js` et `GET /vscode/static/b-unique.js`
+  Then le rendu de `/metrics` porte `path="/vscode"` et aucun des deux chemins
 
 Scenario: sante_repond_sans_autorisation_sur_le_port_d_exploitation
   Given un @build_ops_app

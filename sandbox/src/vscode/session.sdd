@@ -1,0 +1,93 @@
+Spec: VS Code Session
+
+Platform: Rust/vanyline-sandbox
+
+Purpose:
+  Sessions navigateur de VS Code : le navigateur ne peut pas poser d'en-tête `Authorization`
+  sur une navigation et un ticket ne sert qu'une fois. Ce fichier tient les sessions en mémoire,
+  fabrique leur cookie et le reconnaît dans les requêtes. La politique d'accès est dans
+  ./mod.sdd.
+
+Owns:
+  ./session.rs
+
+Can read:
+  ./mod.sdd
+  ../ws/ticket.sdd
+  /dsd/sandbox/vscode.md
+
+Exposes:
+  @SESSION_COOKIE — `__Host-vnl-vscode`.
+  @SESSION_IDLE_TTL — 12 heures.
+  @SESSION_MAX_AGE — 7 jours.
+  @SessionStore — clonable, état partagé :
+    `open() -> String` : crée une session, rend sa valeur ;
+    `touch(value) -> bool` : vrai si la session existe et n'a pas expiré, et repousse alors son
+      expiration d'inactivité de @SESSION_IDLE_TTL.
+  @set_cookie_value(value) -> String — valeur de l'en-tête `Set-Cookie`.
+  @session_from_headers(headers) -> Option<&str> — valeur du cookie de session.
+  @strip_session_cookie(headers) — retire ce cookie des en-têtes `Cookie`.
+
+Must:
+  Générer des valeurs de 43 caractères alphanumériques tirées d'une source cryptographique.
+  Produire exactement `__Host-vnl-vscode=<valeur>; Path=/; Secure; HttpOnly; SameSite=Lax`.
+  Expirer une session à la première de ces deux échéances : @SESSION_IDLE_TTL sans `touch`, ou
+    @SESSION_MAX_AGE depuis son ouverture, quelle que soit l'activité (décision du 2026-12-10).
+  Mesurer l'expiration sur l'horloge monotone ; une session expirée est supprimée à la première
+    consultation, et les sessions expirées sont purgées à chaque `open`.
+  Lire le cookie par nom exact dans tous les en-têtes `Cookie` de la requête, paires séparées par
+    `;`, espaces autour de la paire ignorés ; la première occurrence gagne.
+  @strip_session_cookie conserve les autres cookies et leur ordre, et supprime l'en-tête `Cookie`
+    s'il ne reste rien.
+  Récupérer un mutex empoisonné (`PoisonError::into_inner`), sans paniquer.
+
+Must not:
+  Persister une session sur disque.
+  Poser `Domain`, `Max-Age` ou `Expires` sur le cookie.
+  Journaliser une valeur de session.
+  Offrir un moyen de créer une session à partir d'une valeur choisie par l'appelant, hors tests.
+
+Depends on:
+  `rand` — @thread_rng, @Alphanumeric
+  `axum` — @HeaderMap
+
+Tasks:
+  [ ] Écrire les tests des Scenario, les voir échouer, implémenter.
+
+Done when:
+  Chaque Scenario a un test vert portant son titre.
+
+Scenario: session_ouverte_reconnue
+  Given un @SessionStore
+  When `open()` puis `touch` sur la valeur rendue, puis `touch("inconnue")`
+  Then vrai puis faux
+
+Scenario: valeurs_distinctes_et_opaques
+  Given un @SessionStore
+  When deux sessions sont ouvertes
+  Then deux valeurs différentes de 43 caractères alphanumériques
+
+Scenario: session_inactive_expire
+  Given une session inactive depuis plus de @SESSION_IDLE_TTL (horloge de test)
+  When `touch`
+  Then faux, et la session n'est plus dans le magasin
+
+Scenario: activite_repousse_l_expiration
+  Given une session ouverte depuis 11 h, touchée alors
+  When `touch` 11 h plus tard
+  Then vrai
+
+Scenario: duree_de_vie_absolue
+  Given une session touchée toutes les 6 h depuis son ouverture (horloge de test)
+  When `touch` juste avant 7 jours, puis juste après
+  Then vrai puis faux
+
+Scenario: cookie_exact
+  When @set_cookie_value avec la valeur `abc`
+  Then `__Host-vnl-vscode=abc; Path=/; Secure; HttpOnly; SameSite=Lax`
+
+Scenario: cookie_retire_sans_toucher_aux_autres
+  Given `Cookie: a=1; __Host-vnl-vscode=secret; b=2`
+  When @strip_session_cookie
+  Then `Cookie: a=1; b=2`
+  And avec le seul cookie de session, aucun en-tête `Cookie` ne reste

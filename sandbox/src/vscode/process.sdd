@@ -1,0 +1,127 @@
+Spec: VS Code Process
+
+Platform: Rust/vanyline-sandbox/tokio
+
+Purpose:
+  Cycle de vie de code-server dans le pod : préparer ses répertoires, le lancer à la demande,
+  en garder une seule instance, le relancer s'il est mort. Le binaire vient de l'image montée en
+  lecture seule (/toolchains/toolchains.sdd). Réglages et extensions sont communs aux sandboxes
+  de l'Owner, le reste de l'état est propre à la sandbox (/dsd/sandbox/vscode.md, FR-10).
+
+Owns:
+  ./process.rs
+
+Can read:
+  ./mod.sdd
+  ./proxy.sdd
+  ../config.sdd
+  ../lsp.sdd
+  /spikes/vscode/README.md
+  /dsd/sandbox/vscode.md
+
+Exposes:
+  @Supervisor — construit par `Supervisor::new(settings: VsCodeSettings)` sans rien lancer ni
+    toucher au disque.
+  @VsCodeSettings — `bin`, `state_dir`, `shared_dir`, `workspace` (chemins, tirés de @Config),
+    `runtime_dir` (`/tmp/vanyline-vscode` en production) et `start_timeout` (60 s en production).
+  @Supervisor::ensure_running() -> Result<PathBuf, StartError> — chemin de la socket HTTP d'un
+    code-server en vie.
+
+Must:
+  Placer les deux sockets dans `runtime_dir`, répertoire créé en mode `0700` : `http.sock`
+    (relais) et `ipc.sock` (session). Elles sont locales au pod : le chemin d'une socket Unix est
+    limité à 108 octets, que `state_dir` dépasse dès que le nom de la sandbox est long, et le
+    home est un volume réseau.
+  Avant de lancer, créer ce qui manque, sans jamais écraser l'existant :
+    `<shared_dir>/extensions/` ;
+    `<shared_dir>/settings.json` contenant `{}` ;
+    `<state_dir>/data/User/` ;
+    `<state_dir>/portable/` ;
+    le lien symbolique `<state_dir>/data/User/settings.json` vers `<shared_dir>/settings.json`.
+    Si ce chemin existe déjà sans être ce lien, le laisser et logger `warn`.
+  Supprimer une `http.sock` ou une `ipc.sock` restée d'une instance précédente.
+  Lancer `bin` avec exactement ces arguments, passés en argv :
+    `--auth none --socket <runtime_dir>/http.sock --socket-mode 600
+    --session-socket <runtime_dir>/ipc.sock --disable-proxy --disable-telemetry
+    --disable-update-check --config <state_dir>/config.yaml
+    --user-data-dir <state_dir>/data --extensions-dir <shared_dir>/extensions <workspace>`
+  Transmettre l'environnement du serveur (toolchains comprises, `sandbox#BR-5`), après en avoir
+    retiré toute variable dont le nom commence par `VSCODE_` ou `CODE_SERVER_`, ainsi que
+    `PASSWORD` et `HASHED_PASSWORD`, puis ajouter `VSCODE_PORTABLE=<state_dir>/portable`.
+  Considérer code-server prêt quand une connexion à `http.sock` réussit. Attendre au plus
+    `start_timeout` ; au-delà, tuer le processus et rendre une erreur. S'il se termine avant,
+    rendre l'erreur sans attendre.
+  Sérialiser les lancements : des appels concurrents pendant un démarrage attendent le même
+    résultat et un seul processus est créé.
+  Rendre immédiatement la socket quand le processus lancé est en vie et prêt ; s'il est mort,
+    le récolter et en lancer un neuf.
+  Après un échec, la demande suivante retente.
+  Relayer la sortie standard et d'erreur de code-server vers `tracing` (`debug`), lignes
+    tronquées à 4096 octets.
+  Tuer le processus quand le @Supervisor est détruit.
+
+Must not:
+  Lancer code-server par un shell ou interpoler une valeur dans une commande.
+  Faire écouter code-server sur un port réseau (`--bind-addr`, `--port`).
+  Passer `--disable-workspace-trust`, `--proxy-domain` ou `--trusted-origins`.
+  Écrire dans `bin` ou à côté (volume en lecture seule).
+  Tenir un verrou synchrone à travers un `await`.
+
+Depends on:
+  `tokio` — @process::Command, @net::UnixStream, @sync::Mutex
+  `thiserror` — @StartError
+
+Raises:
+  @StartError — préparation des répertoires impossible, binaire impossible à lancer, processus
+    terminé avant d'être prêt, délai dépassé. Le message porte la cause.
+
+Tasks:
+  [ ] Écrire les tests des Scenario, les voir échouer, implémenter. Un script de test joue le rôle
+    du binaire ; la socket est ouverte par le test.
+  [ ] Vérifier avec le vrai code-server de l'image que le lancement par ces arguments répond sur
+    `http.sock`.
+
+Done when:
+  Chaque Scenario a un test vert portant son titre.
+  La vérification avec le vrai binaire est faite.
+
+Scenario: preparation_du_disque
+  Given des `state_dir` et `shared_dir` vides
+  When `ensure_running` lance le binaire factice
+  Then les répertoires existent, `settings.json` commun contient `{}` et le lien le désigne
+  And `runtime_dir` est en mode `0700`
+
+Scenario: reglages_existants_conserves
+  Given un `<shared_dir>/settings.json` contenant `{"a":1}`
+  When `ensure_running`
+  Then son contenu est inchangé
+
+Scenario: arguments_exacts
+  Given un binaire factice qui enregistre son argv
+  When `ensure_running`
+  Then l'argv est exactement la liste du contrat
+
+Scenario: environnement_filtre
+  Given `VSCODE_IPC_HOOK_CLI`, `CODE_SERVER_PARENT_PID` et `PASSWORD` dans l'environnement transmis, ainsi que `CARGO_HOME`
+  When le binaire factice enregistre son environnement
+  Then les trois premières sont absentes, `CARGO_HOME` est présente et `VSCODE_PORTABLE` vaut `<state_dir>/portable`
+
+Scenario: une_seule_instance
+  Given un binaire factice qui compte ses lancements
+  When deux `ensure_running` concurrents, puis un troisième
+  Then un seul lancement, et trois fois la même socket
+
+Scenario: relance_apres_la_mort
+  Given une instance prête, puis tuée
+  When `ensure_running`
+  Then un second lancement et la socket est rendue
+
+Scenario: binaire_qui_sort_aussitot
+  Given un binaire factice qui sort avec le code 1
+  When `ensure_running` avec un `start_timeout` de 30 s
+  Then une erreur, en bien moins de 30 s
+
+Scenario: delai_depasse
+  Given un binaire factice qui n'ouvre jamais de socket et un `start_timeout` court
+  When `ensure_running`
+  Then une erreur et le processus factice ne tourne plus
