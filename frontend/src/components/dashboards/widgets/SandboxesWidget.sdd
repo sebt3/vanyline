@@ -55,3 +55,4 @@ Scenario: ouverture dans VS Code
 
 Tasks:
   [ ] `SandboxesWidget.vue` et ses tests (un test par Scenario) — G6.
+  [ ] Relecture avant MR : action « Relire » par sandbox en cours d'exécution, vers la route `sandbox-review`.

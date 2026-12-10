@@ -16,6 +16,8 @@ Can read:
 Exposes:
   `/` (nom `home`) → `DashboardScreen` `scope = home` ; `/p/:projectName` (nom `project`) → `scope = project` ; `/p/:projectName/s/:sandboxName/overview` (nom `sandbox-overview`) → `scope = sandbox` ;
     `/p/:projectName/d/:dashboardId` (nom `dashboard`) → `scope = complementary` ; inchangées : `/p/:projectName/s/:sandboxName` (IDE), `/p/:projectName/runs/:runId` (détail d'un run), `/settings`.
+  `/p/:projectName/s/:sandboxName/review` (nom `sandbox-review`) → `ReviewView`
+    (`./components/review/ReviewView.sdd`).
   `:sandboxName` est le nom K8s de la CR de la sandbox ; `:dashboardId` un entier.
 
 Must:

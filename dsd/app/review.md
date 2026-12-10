@@ -40,7 +40,8 @@ Hors périmètre : commenter ligne à ligne, approuver, ouvrir la MR : la revue 
 - **P-1 - Trois routes de sandbox :** `GET /git/compare` (base résolue, `merge-base`, liste des fichiers),
   `GET /git/compare/diff?path=` (patch d'un fichier) et `POST /git/compare/refresh` (`fetch` de la base). Argv structuré, chemins confinés, comme les routes existantes.
 - **P-2 - Le relais d'`app` existant** les expose au navigateur, qui ne voit jamais le jeton de l'Owner.
-- **P-3 - Un écran `/p/:projet/s/:sandbox/review`**, hors modèle de tableau de bord (`app#DEC-5`), qui réutilise `DiffView`.
+- **P-3 - Un écran `/p/:projet/s/:sandbox/review`**, hors modèle de tableau de bord (`app#DEC-5`). Il rend le patch lui-même : `DiffView` dépend du
+  système de fichiers ouvert par l'IDE.
 - **P-4 - L'outil MCP équivalent** n'est pas nécessaire : l'agent a déjà git par `execute_command`.
 
 ## Acceptation

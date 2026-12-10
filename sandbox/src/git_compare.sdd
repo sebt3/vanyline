@@ -1,0 +1,102 @@
+Spec: Git Compare — tout ce que la sandbox change par rapport à la branche de base
+
+Platform: Rust/vanyline-sandbox — axum, binaire `git`
+
+Purpose:
+  Les trois routes de la relecture avant MR (`dsd/app/review.md#P-1`) : la liste des fichiers changés depuis le point
+  de divergence avec la branche par défaut, le patch d'un fichier, et le rafraîchissement de la base. « Changé »
+  couvre les commits, les modifications non commitées et les fichiers non suivis (`DEC-1`).
+
+Owns:
+  ./git_compare.rs
+
+Can modify:
+  ./git.rs
+
+Can read:
+  ./git.sdd
+  ./lib.sdd
+
+References:
+  /dsd/app/review.md — `FR-1` à `FR-4`, `DEC-1` à `DEC-3`, `AC-1`, `AC-2`
+
+Exposes:
+  `GET /git/compare` -> @CompareResponse { base: { branch, merge_base /* 40 hex */, refreshed_at: Option<String> },
+    files: Vec<@ChangedFile>, truncated: bool }.
+  @ChangedFile { path, old_path: Option<String>, state: `added` | `modified` | `deleted` | `renamed` | `untracked`,
+    additions: Option<u32>, deletions: Option<u32>, binary: bool }.
+  `GET /git/compare/diff?path=&old_path=` -> @CompareDiff { path, patch: Option<String>, binary: bool,
+    too_large: bool }.
+  `POST /git/compare/refresh` -> @CompareBase (la `base` ci-dessus, après `fetch`).
+
+Accepts:
+  `path` requis, `old_path` pour un renommage ; tous deux confinés à la racine du worktree comme dans ./git.sdd.
+
+Raises:
+  Erreurs de ./git.rs (mêmes enveloppes) dont `VNL-SBX-015` pour un chemin qui s'évade, et deux variantes neuves :
+    `VNL-SBX-017` (500) : aucune base trouvée (ni `origin/<défaut>` ni `<défaut>`), ou pas d'ancêtre commun ;
+    `VNL-SBX-018` (500) : le `fetch` a échoué, avec le stderr de git.
+
+Handles:
+  Base : branche par défaut résolue comme dans ./git.sdd ; référence `origin/<défaut>`, sinon la branche locale.
+    Le point de divergence est `git merge-base <référence> HEAD`.
+  Liste : fichiers suivis par `git diff -M --name-status -z <merge_base>` et `--numstat -z` (le working tree contre le
+    point de divergence, donc commits, index et modifications ensemble) ; fichiers non suivis par
+    `git ls-files --others --exclude-standard -z`. Triée par chemin, 2000 fichiers au plus puis `truncated: true`.
+  Fichier non suivi : lignes ajoutées comptées en lisant le fichier ; un octet nul dans les 8 premiers Kio le déclare
+    binaire (`additions` et `deletions` absents).
+  Patch : `git diff -M <merge_base> -- <chemins>` ; pour un non suivi, `git diff --no-index -- /dev/null <chemin>`
+    (code de sortie 1 = différence, pas une erreur). Binaire : `patch` absent, `binary: true`. Au-delà de 512 Kio :
+    `patch` absent, `too_large: true`. Jamais un patch tronqué.
+  `refreshed_at` : date la plus récente du fichier `FETCH_HEAD` du dépôt commun et de celui du worktree ; absent si
+    aucun n'existe.
+  Rafraîchissement : `git fetch --prune origin`, avec la clé SSH de l'Owner comme `push` ; interrompu après 60 s
+    (`VNL-SBX-018`). Les branches locales ne sont jamais déplacées.
+
+Must:
+  Argv structuré, jamais de shell, `--` avant tout chemin.
+  Monter les trois routes derrière la même authentification que `/git/*`.
+
+Must not:
+  Modifier l'index, le working tree ou une branche locale ; offrir un diff par commit (`DEC-3`).
+
+Depends on:
+  ./git.rs (confinement, résolution de la branche par défaut, enveloppe d'erreur), axum, binaire `git`.
+
+Scenario: commits, travail en cours et fichier neuf
+  Given une branche avec un commit, une modification non commitée et un fichier non suivi
+  When `GET /git/compare`
+  Then les trois fichiers sont listés, le dernier à l'état `untracked`
+
+Scenario: la base avancée ne compte pas
+  Given un commit arrivé sur `origin/main` après le point de divergence
+  When `GET /git/compare`
+  Then son fichier n'est pas listé
+
+Scenario: renommage
+  Given un fichier renommé et modifié
+  When la liste puis le diff avec `old_path` sont demandés
+  Then un seul fichier `renamed`, et un patch qui montre la modification
+
+Scenario: binaire et trop gros
+  Given un fichier binaire et un patch de plus de 512 Kio
+  When leur diff est demandé
+  Then `binary: true` puis `too_large: true`, sans patch
+
+Scenario: chemin évadé
+  Given `path=../../etc/passwd`
+  When le diff est demandé
+  Then 500 `VNL-SBX-015`
+
+Scenario: rafraîchir
+  Given un commit poussé sur le dépôt distant après le clone
+  When `POST /git/compare/refresh`
+  Then `refreshed_at` avance et la branche locale n'a pas bougé
+
+Scenario: sans base
+  Given un dépôt sans branche par défaut ni distante ni locale
+  When `GET /git/compare`
+  Then 500 `VNL-SBX-017`
+
+Tasks:
+  [ ] Tests d'abord (dépôts git temporaires), puis `git_compare.rs` ; les trois routes dans `./lib.sdd`.

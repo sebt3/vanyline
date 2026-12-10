@@ -468,3 +468,5 @@ Example: enveloppes JSON observables
   frame de push flush → `{"event":"flush-request","id":1,"path":"src/main.rs"}`
   réponse `/health` → `{"status":"ok"}`
   401 ticket → `{"error":"VNL-SBX-WS-001: missing or malformed ticket"}` ou `{"error":"VNL-SBX-WS-002: invalid or expired ticket"}`
+  [ ] Relecture avant MR : monter `GET /git/compare`, `GET /git/compare/diff` et `POST /git/compare/refresh`
+    (./git_compare.sdd) dans le routeur protégé.

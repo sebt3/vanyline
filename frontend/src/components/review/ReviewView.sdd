@@ -1,0 +1,71 @@
+Spec: ReviewView — relecture d'une sandbox avant la MR
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'écran `/p/:projectName/s/:sandboxName/review` (`dsd/app/review.md#P-3`) : la liste de tout ce que la sandbox
+  change par rapport à la branche de base, et le patch du fichier choisi. Hors modèle de tableau de bord ; écran
+  d'ordinateur (au moins 1024 px).
+
+Owns:
+  ./ReviewView.vue
+  ./PatchView.vue
+
+Can modify:
+  ../../api/gitClient.ts
+
+Can read:
+  ../../router.sdd
+  ../../layout.sdd
+  /sandbox/src/git_compare.sdd
+
+Exposes:
+  ReviewView — props `projectName`, `sandboxName`.
+  PatchView — prop `patch` (texte au format unifié) : lignes ajoutées, retirées et de contexte distinguées, numéros de
+    ligne, une section par hunk.
+  `gitClient` gagne `compare(sandbox)`, `compareDiff(sandbox, path, oldPath?)`, `compareRefresh(sandbox)`, par le relais
+    existant d'`app` (`/sandboxes/{name}/git/compare…`).
+
+Handles:
+  En-tête : « Comparé à <branche> », « rafraîchi il y a … » (ou « jamais rafraîchi »), bouton « Rafraîchir » (appelle
+    `compareRefresh` puis recharge la liste ; son échec est affiché et l'ancienne liste reste).
+  Liste à gauche : chemin, état, lignes +/− ; un renommage montre les deux chemins. Liste tronquée : le dire.
+  À droite : `PatchView` ; « fichier binaire » et « diff trop volumineux » à la place du patch.
+  Action « Ouvrir dans l'IDE » sur le fichier choisi (route `sandbox`).
+  États : chargement, aucun changement, sandbox arrêtée, erreur avec Réessayer. Sous 1024 px : message demandant un
+    écran plus large.
+
+Must:
+  Afficher le contenu des fichiers comme du texte, jamais comme du HTML.
+
+Must not:
+  Écrire dans le dépôt (ni indexation, ni commit) ; appeler la sandbox directement.
+
+Scenario: liste puis patch
+  Given deux fichiers changés
+  When l'écran s'affiche et un fichier est choisi
+  Then la liste montre les deux et le patch du fichier est rendu
+
+Scenario: rafraîchir
+  Given un écran affiché
+  When l'utilisateur clique « Rafraîchir »
+  Then `compareRefresh` puis `compare` sont appelés
+
+Scenario: rafraîchissement en échec
+  Given `compareRefresh` en erreur
+  When il est cliqué
+  Then un message, et la liste précédente reste affichée
+
+Scenario: balisage dans un fichier
+  Given un patch contenant `<img src=x onerror=alert(1)>`
+  When il est rendu
+  Then le texte apparaît tel quel et aucun élément `img` n'existe
+
+Scenario: écran étroit
+  Given une fenêtre de 800 px
+  When l'écran s'affiche
+  Then le message d'écran trop étroit
+
+Tasks:
+  [ ] `ReviewView.vue`, `PatchView.vue`, les trois méthodes de `gitClient` et leurs tests ; la route dans
+    `../../router.sdd` et le lien « Relire » sur le widget des sandboxes.
