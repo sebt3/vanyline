@@ -192,3 +192,10 @@ Scenario: validate_rejette_argv_vide
   Given un @Check à `argv` vide
   When @validate
   Then @InvalidCheck
+  [ ] Planification (`dsd/app/planning.md#P-3`) : preset du « langage » `specdd` — une vérification `specdd-lint`
+    (kind `lint`, output `None`, argv `specdd lint`, racine du dépôt), rangée après `dockerfile` dans l'ordre de
+    @checks_for_languages. Scenario à écrire avec le test : `["specdd"]` rend cette seule vérification.
+  [?] Si `specdd` est absent (sandbox sans toolchain node), la vérification doit être `skipped` et non rouge : voir
+    comment le runner traite un programme introuvable.
+  [?] Un dépôt sans JavaScript ne monte pas la toolchain node : il faut y ajouter `node` pour avoir `specdd`, ou
+    décider que la détection de `specdd` l'entraîne (controller).

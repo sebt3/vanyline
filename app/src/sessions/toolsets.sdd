@@ -11,6 +11,9 @@ Owns:
   ./resources_toolset.rhai
   ./ui_toolset.rhai
   ./artifacts_toolset.rhai
+  ./specdd_toolset.rhai
+  ./skills/specdd.md
+  ./skills/dsd.md
 
 References:
   ../../../dsd/app/sessions.md — `FR-13`, `FR-14`, `DEC-12`, `DEC-13`, `AC-9`
@@ -24,6 +27,7 @@ Exposes:
   @G_VANYLINE_SANDBOX: `&str` = `"G_vanyline_sandbox"`.
   @G_VANYLINE_UI: `&str` = `"G_vanyline_ui"`.
   @G_VANYLINE_ARTIFACTS: `&str` = `"G_vanyline_artifacts"`.
+  @G_VANYLINE_SPECDD: `&str` = `"G_vanyline_specdd"`.
   @publier_toolsets(db, provenance) -> `Result<(), AppError>` (async) — idempotent.
 
 Must:
@@ -40,6 +44,11 @@ Must:
   `G_vanyline_artifacts` : dépendance @ARTIFACTS_MODULE (./artifacts_module.sdd) ; une fonction par fonction du
     module, documentées ; les commentaires disent qu'un artefact est une page HTML AUTONOME (styles et scripts
     en ligne, images en `data:`, aucun accès réseau).
+  `G_vanyline_specdd` (`dsd/app/planning.md#P-2`, `DEC-2`) : aucune dépendance, aucune fonction, deux skills dont le
+    corps est embarqué à la compilation : `specdd` (./skills/specdd.md : lire le bootstrap du dépôt, écrire et suivre
+    des specs `.sdd`, tests d'abord depuis les `Scenario`, lancer `specdd lint`) et `dsd` (./skills/dsd.md : domaine,
+    Solution, descente en specs). Chaque skill dit que les règles du dépôt (`.specdd/bootstrap.project.md`,
+    `AGENTS.md`) priment, et cite SpecDD et sa licence (Apache-2.0).
   Publier par `miryad_core::lymaille::store::publish::ensure_toolset`, avec la provenance du catalogue : mêmes règles
     que les agents (une ligne modifiée ou créée par un administrateur reste intacte).
   Une publication refusée (source qui ne passe pas `check_toolset`) ⇒ @AppError citant `VNL-APP-SES-108`, le
@@ -57,7 +66,7 @@ Scenario: les toolsets sont publiés
   Given une base vide
   When @publier_toolsets s'exécute deux fois
   Then le catalogue des toolsets compte exactement `G_vanyline_artifacts`, `G_vanyline_resources`,
-    `G_vanyline_sandbox` et `G_vanyline_ui`, gérés par `vanyline`
+    `G_vanyline_sandbox`, `G_vanyline_specdd` et `G_vanyline_ui`, gérés par `vanyline`
 
 Scenario: le toolset d'un administrateur reste intact
   Given un administrateur a redéfini `G_vanyline_sandbox`
@@ -66,10 +75,13 @@ Scenario: le toolset d'un administrateur reste intact
 
 Scenario: les sources s'assemblent
   Given un registre de capacités portant `resources` et des modules factices `sandbox`, `ui` et `artifacts`
-  When les quatre toolsets sont assemblés
-  Then aucun n'est omis, et la présentation porte les quatre modules
+  When les cinq toolsets sont assemblés
+  Then aucun n'est omis, la présentation porte les quatre modules et les skills `specdd` et `dsd`
 
 Tasks:
   [ ] Tests d'abord, puis `toolsets.rs` et `resources_toolset.rhai`.
   [ ] Actions d'interface (après la montée) : `ui_toolset.rhai` et sa publication.
   [ ] Artefacts : `artifacts_toolset.rhai` et sa publication.
+  [ ] Planification : `specdd_toolset.rhai`, les deux skills (rédigés depuis `.specdd/bootstrap.md` et le greffon DSD,
+    résumés, pas recopiés) et la publication.
+  [?] Vérifier qu'un toolset sans fonction (source vide ou commentaire seul) est accepté à la publication.

@@ -1053,3 +1053,5 @@ Scenario: cluster_patch_ecrase_liste_langues_preexistante
     re-horodaté — un tableau en merge patch est REMPLACÉ globalement, `detect` est le
     producteur exclusif de la clé ; un re-detect sans marqueur patcherait `[]` (effacement
     effectif)
+  [ ] Planification : `detect` ajoute le « langage » `specdd` quand le dépôt suit au moins un fichier `*.sdd`
+    (consommé par `/health/src/checks.sdd`). Scenario à écrire avec le test.

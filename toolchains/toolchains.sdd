@@ -82,3 +82,5 @@ Tasks:
   [x] Ajouter `llvm-tools-preview` + `cargo-llvm-cov` épinglé à `./rust/Dockerfile` ;
     écrire `./rust/test-toolchain-health.sh` (mêmes conditions que `test-toolchain.sh`).
   [ ] Reverse-spécifier les images node, docker et python (et le reste de l'image rust).
+  [ ] Planification (`dsd/app/planning.md#FR-1`, `DEC-3`) : l'image `node` installe `specdd` à la version épinglée
+    `1.2.0` (`npm install -g specdd@1.2.0`) ; la faire avancer = modifier cette ligne.

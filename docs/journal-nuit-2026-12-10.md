@@ -98,3 +98,23 @@ Cinq brouillons, rien de décidé, chacun finit par ses questions : `dsd/app/ui-
   l'accueil et la configuration.
 - **N10** : ticket miryad-core #114.
 
+## Descente des Solutions arbitrées (2026-12-10)
+
+Aucun code. Tout dépend d'abord de la montée miryad-core 0.5.0.
+
+| Sujet | Specs principales |
+|---|---|
+| Actions d'interface | `app/src/sessions/ui_module.sdd`, `frontend/src/uiActions.sdd` |
+| Toolsets personnels | `app/src/db/entities/screen_toolsets.sdd`, `sessions/host.sdd`, `ScreenToolsetsScreen.sdd` |
+| Relecture avant MR | `sandbox/src/git_compare.sdd`, `frontend/src/components/review/ReviewView.sdd` |
+| Artefacts | `app/src/db/entities/artifacts.sdd`, `sessions/artifacts_module.sdd`, `components/artifacts/` |
+| Planification des workflows | `app/src/workflow/schedule.sdd`, `app/src/api/schedules.sdd` |
+| SpecDD dans l'application | tâches de `sessions/toolsets.sdd`, `health/src/checks.sdd`, `sandbox/src/maint.sdd`, `toolchains.sdd` |
+
+Points ouverts apparus à la descente (marqués `[?]` dans les specs) :
+
+- **Artefacts, sécurité** : la politique de l'`iframe` n'empêche pas l'artefact de naviguer lui-même ; une requête peut
+  partir, qui n'emporte que son propre contenu. La fermer demande un en-tête CSP `frame-src` sur l'application.
+- **Artefacts, portée** : l'agent d'un projet peut écrire dans un autre projet du même utilisateur.
+- **Artefacts** : l'historique des versions (un SHOULD) n'est pas repris en v1.
+- **SpecDD** : un dépôt sans JavaScript n'a pas la toolchain node, donc pas `specdd`.

@@ -686,3 +686,4 @@ Scenario: git_secret_transport_conservé
   Then le champ se désérialise (`Some("cle-git")`) et se resérialise sous `gitSecret` ; un
     @ProjectSpec par défaut rend `"gitSecret": null` (pas de `skip_serializing_if`) — le champ
     est DÉPRÉCIÉ (cf. `[?]` de la section `Tasks`) mais son transport reste contractuel
+  [ ] Planification : `specdd` rejoint les valeurs possibles de `languages` (/sandbox/src/maint.sdd).
