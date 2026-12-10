@@ -196,7 +196,7 @@ Scenario: echec_d_ouverture_vscode
   Then le message de l'erreur est affiché
 
 Tasks:
-  [ ] VS Code : case à la création et bouton sur les cartes, tests des Scenario `*vscode*`.
+  [x] VS Code : case à la création et bouton sur les cartes, tests des Scenario `*vscode*`.
   [ ] Retiré en G7 avec `HomeDashboard.vue` et `ProjectDashboard.vue` : remplacé par `./DashboardScreen.sdd`, `./DashboardRenderer.sdd`, `./useDashboardData.sdd` et les specs de `./widgets/` ; `viewport.ts` (seuils d'écran) est conservé (à déplacer sous sa propre spec si besoin).
   [x] Refonte UI 2026-10-21 (lot 2, validé : 550 tests frontend, check, build, lint specs verts) :
     cartes (accueil), cartes de sandboxes et grille workflows/runs (projet), `AssistantPanel`,

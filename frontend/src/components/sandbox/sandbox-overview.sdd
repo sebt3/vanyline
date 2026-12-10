@@ -14,6 +14,7 @@ Purpose:
 
 Owns:
   ./SandboxOverview.vue
+  ./SandboxOverview.spec.ts
 
 Can read:
   ../workflows/workflows.sdd
@@ -156,7 +157,7 @@ Scenario: vscode_absent_ou_indisponible
   Then aucun bouton, puis un bouton désactivé avec explication dans les deux derniers cas
 
 Tasks:
-  [ ] VS Code : bouton d'en-tête, tests des Scenario `*vscode*`.
+  [x] VS Code : bouton d'en-tête, tests des Scenario `*vscode*`.
   [ ] Retiré en G7 avec `SandboxOverview.vue` : la vue d'ensemble de sandbox est le tableau `scope = sandbox` rendu par `DashboardScreen` (widgets `code-health`, `workflows`, `runs`, `chat`) ; son contenu santé vit dans `../dashboards/widgets/CodeHealthWidget.sdd`.
   [x] Refonte UI 2026-10-21 (lot 3, validé : 554 tests frontend, check, build, lint specs verts) :
     onglets mobiles, grille ≥ md, synthèse de santé. Arbitrages : la vignette Tests montre l'état

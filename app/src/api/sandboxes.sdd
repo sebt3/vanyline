@@ -621,7 +621,7 @@ Depends on:
     `../../../tooling.sdd` (harnais clippy/fmt).
 
 Tasks:
-  [ ] VS Code : test du Scenario `creation_avec_vscode` (aucun changement de code attendu : le
+  [x] VS Code : test du Scenario `creation_avec_vscode` (aucun changement de code attendu : le
     champ passe par le `flatten` de @SandboxSpec).
   [ ] Erreurs du relais (revue 2026-10-14) : `error_for_status()?` / `RequestError` sur
     `ws_ticket` et `git_proxy` peut exposer l'URL interne de la sandbox au navigateur —

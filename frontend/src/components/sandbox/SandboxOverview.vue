@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import type { HealthReport, HealthState, RunLaunch, WorkflowSummary } from '@vanyline/protocol';
 import { ApiError, createApiClient } from '../../api/client';
+import { openInVsCode } from '../../api/vscode';
 import { createWorkflowsClient, EngineUnavailable } from '../../api/workflowsClient';
 import type { WorkflowsClient } from '../../api/workflowsClient';
 import { useSandboxState } from '../../composables/useSandboxState';
@@ -22,7 +23,7 @@ type Check = HealthReport['checks'][number];
 
 interface Sandbox {
   metadata: { name: string };
-  spec: { project: string; branch: string; suspended?: boolean };
+  spec: { project: string; branch: string; suspended?: boolean; vscode?: boolean };
   status?: { phase?: string | null };
 }
 
@@ -71,6 +72,30 @@ async function toggleSuspend() {
     await loadSandbox();
   } catch (err) {
     suspendError.value = describeError(err);
+  }
+}
+
+// --- VS Code (sandbox-overview.sdd, /dsd/sandbox/vscode.md FR-11) ------------
+
+const vscodeError = ref<string | null>(null);
+
+/** Titre du bouton VS Code : pourquoi il est désactivé, sinon rien. */
+const vscodeTitle = computed(() => {
+  if (!isRunning.value) return "VS Code nécessite une sandbox en cours d'exécution";
+  if (!wideEnough.value) return "VS Code nécessite une fenêtre d'au moins 1024 px de large";
+  return undefined;
+});
+
+/** Ouvre VS Code dans un nouvel onglet (api/vscode.sdd) : ouvrir cet onglet
+ *  est une navigation, pas un appel à la sandbox. Un échec s'affiche sous
+ *  l'en-tête. Sans `spec.vscode`, le bouton n'apparaît pas. */
+async function openVsCode() {
+  vscodeError.value = null;
+  try {
+    await openInVsCode(props.sandboxName);
+  } catch (err) {
+    // `message` seul : celui d'un onglet bloqué est écrit pour l'utilisateur.
+    vscodeError.value = err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -410,6 +435,17 @@ onBeforeUnmount(() => {
           {{ sandbox?.spec.suspended ? 'Reprendre' : 'Suspendre' }}
         </button>
         <button
+          v-if="sandbox?.spec.vscode"
+          type="button"
+          class="btn"
+          data-testid="vscode-open"
+          :disabled="!isRunning || !wideEnough"
+          :title="vscodeTitle"
+          @click="openVsCode"
+        >
+          Ouvrir dans VS Code
+        </button>
+        <button
           v-if="!stacked"
           type="button"
           class="btn"
@@ -434,6 +470,7 @@ onBeforeUnmount(() => {
       </div>
       <ErrorCard v-if="sandboxError" :message="sandboxError" />
       <ErrorCard v-if="suspendError" :message="suspendError" />
+      <ErrorCard v-if="vscodeError" :message="vscodeError" />
     </header>
 
     <div class="grid">

@@ -1023,6 +1023,28 @@ mod tests {
         );
     }
 
+    // ── Scenario: creation_avec_vscode ──
+    // Le champ `vscode` passe par le flatten de SandboxSpec
+    // (`#[serde(default)]` : absent => false). Aucun code de production à
+    // changer — le test verrouille le contrat de désérialisation
+    // (/dsd/sandbox/vscode.md, FR-11). ──
+    #[test]
+    fn creation_avec_vscode() {
+        let with: CreateSandboxBody =
+            serde_json::from_str(r#"{"name":"s","project":"p","branch":"main","vscode":true}"#)
+                .unwrap();
+        assert!(
+            with.spec.vscode,
+            "vscode: true doit désérialiser spec.vscode à true"
+        );
+        let without: CreateSandboxBody =
+            serde_json::from_str(r#"{"name":"s","project":"p","branch":"main"}"#).unwrap();
+        assert!(
+            !without.spec.vscode,
+            "vscode absent doit désérialiser spec.vscode à false"
+        );
+    }
+
     // ── Scenario: git_proxy_traversee_rejete_400_sans_appel_aval ──
     // Base simulée SANS résultat programmé : si `resolve_user` était atteint
     // (contrairement au contrat « raw_git_tail en première ligne »), l'erreur

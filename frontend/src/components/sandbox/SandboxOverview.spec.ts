@@ -10,6 +10,15 @@ const { sandboxPhases } = vi.hoisted(() => ({
   sandboxPhases: { value: new Map<string, string>() },
 }));
 
+// L'ouverture VS Code passe par api/vscode (vscode.sdd) : mockée pour
+// observer l'appel du bouton d'en-tête sans navigateur réel.
+const { vscodeApi } = vi.hoisted(() => ({
+  vscodeApi: { openInVsCode: vi.fn(() => Promise.resolve()) },
+}));
+vi.mock('../../api/vscode', () => ({
+  openInVsCode: vscodeApi.openInVsCode,
+}));
+
 vi.mock('../../composables/useSandboxState', () => ({
   useSandboxState: () => ({ phases: sandboxPhases, connected: { value: true } }),
 }));
@@ -472,5 +481,87 @@ describe('SandboxOverview', () => {
     const tile = w.find('[data-testid="tile-clippy"]');
     expect(tile.text()).toContain('3');
     expect(tile.text()).toContain('Échec');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// sandbox-overview.sdd — VS Code (/dsd/sandbox/vscode.md, FR-11) : bouton
+// d'en-tête « Ouvrir dans VS Code », ouvert via api/vscode.
+// ---------------------------------------------------------------------------
+
+function withVscode(sandbox: typeof sandboxFixture) {
+  return { ...sandbox, spec: { ...sandbox.spec, vscode: true } };
+}
+
+describe('SandboxOverview — VS Code (sandbox-overview.sdd)', () => {
+  beforeEach(() => {
+    vscodeApi.openInVsCode.mockReset();
+    vscodeApi.openInVsCode.mockResolvedValue(undefined);
+  });
+
+  it('ouvrir_dans_vscode', async () => {
+    mockApi((method, url, body) => {
+      if (method === 'GET' && url === '/api/sandboxes/s1') {
+        return { body: withVscode(sandboxFixture) };
+      }
+      return baseHandler(() => passedHealth())(method, url, body);
+    });
+    const w = await mountOverview(); // 1280 px, phase Running (beforeEach)
+    const btn = w.find('[data-testid="vscode-open"]');
+    expect(btn.exists()).toBe(true);
+    expect(btn.text()).toBe('Ouvrir dans VS Code');
+    expect(btn.attributes('disabled')).toBeUndefined();
+    await btn.trigger('click');
+    await flushPromises();
+    expect(vscodeApi.openInVsCode).toHaveBeenCalledTimes(1);
+    expect(vscodeApi.openInVsCode).toHaveBeenCalledWith('s1');
+  });
+
+  it('vscode_absent_ou_indisponible', async () => {
+    // Sans `spec.vscode` : rien n'apparaît.
+    mockApi(baseHandler(() => passedHealth()));
+    let w = await mountOverview();
+    expect(w.find('[data-testid="vscode-open"]').exists()).toBe(false);
+    w.unmount();
+    wrapper = undefined;
+
+    // Avec `vscode` mais suspendue : bouton désactivé avec explication.
+    sandboxPhases.value = new Map([['s1', 'Suspended']]);
+    mockApi((method, url, body) => {
+      if (method === 'GET' && url === '/api/sandboxes/s1') {
+        const base = withVscode(sandboxFixture);
+        return {
+          body: {
+            ...base,
+            spec: { ...base.spec, suspended: true },
+            status: { phase: 'Suspended' },
+          },
+        };
+      }
+      return baseHandler(() => passedHealth())(method, url, body);
+    });
+    w = await mountOverview();
+    const suspendedBtn = w.find('[data-testid="vscode-open"]');
+    expect(suspendedBtn.exists()).toBe(true);
+    expect(suspendedBtn.attributes('disabled')).toBeDefined();
+    expect(suspendedBtn.attributes('title')).toBeTruthy();
+    w.unmount();
+    wrapper = undefined;
+
+    // Running avec `vscode` sur 800 px : bouton désactivé avec explication.
+    sandboxPhases.value = new Map([['s1', 'Running']]);
+    mockApi((method, url, body) => {
+      if (method === 'GET' && url === '/api/sandboxes/s1') {
+        return { body: withVscode(sandboxFixture) };
+      }
+      return baseHandler(() => passedHealth())(method, url, body);
+    });
+    w = await mountOverview(800);
+    const narrowBtn = w.find('[data-testid="vscode-open"]');
+    expect(narrowBtn.exists()).toBe(true);
+    expect(narrowBtn.attributes('disabled')).toBeDefined();
+    expect(narrowBtn.attributes('title')).toContain('1024');
+    w.unmount();
+    wrapper = undefined;
   });
 });

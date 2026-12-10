@@ -4,6 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectDashboard from './ProjectDashboard.vue';
 import ContextChat from '../ContextChat.vue';
 import AssistantPanel from '../shell/AssistantPanel.vue';
+import { ApiError } from '../../api/client';
+
+// L'ouverture VS Code passe par api/vscode (vscode.sdd) : mockée ici pour
+// observer l'appel du bouton sans navigateur réel.
+const vscodeApi = vi.hoisted(() => ({
+  openInVsCode: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('../../api/vscode', () => ({
+  openInVsCode: vscodeApi.openInVsCode,
+}));
 
 // Capture des rafraîchissements `project` : le test déclenche lui-même l'événement
 // (le hub reste réel pour le reste du fichier).
@@ -1001,6 +1011,180 @@ describe('ProjectDashboard — refonte 2026-10-21 (dashboards.sdd)', () => {
     expect(chat.exists()).toBe(true);
     expect(chat.props('kind')).toBe('project');
     expect(chat.props('data')).toEqual({ project_name: 'demo' });
+    wrapper.unmount();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// dashboards.sdd — VS Code (/dsd/sandbox/vscode.md, FR-11) : case à la
+// création, bouton sur les cartes, ouverture via api/vscode.
+// ---------------------------------------------------------------------------
+
+function vscodeTable(sandboxes: unknown[]): Record<string, Route> {
+  return {
+    'GET /api/projects/foo': { body: { metadata: { name: 'foo' }, status: { cloned: true } } },
+    'GET /api/sandboxes': { body: sandboxes },
+    'GET /api/projects/foo/workflows': { body: [] },
+    'GET /api/projects/foo/runs?limit=50&since=14': { body: [] },
+  };
+}
+
+function sandboxFixture(
+  name: string,
+  opts: { phase?: string; vscode?: boolean } = {},
+): Record<string, unknown> {
+  const spec: Record<string, unknown> = { project: 'foo', branch: 'main', suspended: false };
+  if (opts.vscode) spec.vscode = true;
+  return {
+    metadata: { name },
+    spec,
+    status: { phase: opts.phase ?? 'Running' },
+  };
+}
+
+describe('ProjectDashboard — VS Code (dashboards.sdd)', () => {
+  afterEach(() => {
+    setWidth(1024);
+    document.body.querySelectorAll('[role="dialog"]').forEach((d) => d.remove());
+  });
+
+  beforeEach(() => {
+    vscodeApi.openInVsCode.mockReset();
+    vscodeApi.openInVsCode.mockResolvedValue(undefined);
+  });
+
+  it('creation_avec_vscode', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const spy = vi.spyOn(globalThis, 'fetch');
+    (spy as any).mockImplementation(async (url: string, init?: RequestInit) => {
+      const m = (init?.method ?? 'GET') as string;
+      const u = String(url);
+      if (m === 'GET' && u === '/api/projects/foo') {
+        return jsonResponse({ metadata: { name: 'foo' }, status: { cloned: true } });
+      }
+      if (m === 'GET' && u === '/api/sandboxes') return jsonResponse([]);
+      if (m === 'POST' && u === '/api/sandboxes') {
+        bodies.push(JSON.parse(String(init?.body ?? '{}')));
+        return jsonResponse({ metadata: { name: 'x' }, spec: { project: 'foo', branch: 'main' } }, 201);
+      }
+      return new Response(null, { status: 500 });
+    });
+    setWidth(1024);
+    const router = createTestRouter();
+    await router.push('/p/foo');
+    await router.isReady();
+    const wrapper = mount(ProjectDashboard, {
+      global: { plugins: [router], stubs: { ContextChat: true } },
+      props: { projectName: 'foo' },
+    });
+    await flush();
+
+    // Création avec la case « VS Code » cochée.
+    await wrapper.find('.btn-create').trigger('click');
+    await flush();
+    let dialog = document.querySelector('[role="dialog"]')!;
+    const nameInput = dialog.querySelector<HTMLInputElement>('input[type="text"]')!;
+    nameInput.value = 'sb1';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const checkbox = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkbox, 'case « VS Code » présente dans le formulaire de création').not.toBeNull();
+    checkbox!.click();
+    await flush();
+    expect(checkbox!.checked).toBe(true);
+    await dialog.querySelector<HTMLButtonElement>('.btn-create')!.click();
+    await flush();
+    expect(document.querySelector('[role="dialog"]')).toBeFalsy();
+
+    // Création suivante : la case est décochée à chaque ouverture.
+    await wrapper.find('.btn-create').trigger('click');
+    await flush();
+    dialog = document.querySelector('[role="dialog"]')!;
+    const reopened = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(reopened.checked, 'case décochée à chaque ouverture du formulaire').toBe(false);
+    const name2 = dialog.querySelector<HTMLInputElement>('input[type="text"]')!;
+    name2.value = 'sb2';
+    name2.dispatchEvent(new Event('input', { bubbles: true }));
+    await dialog.querySelector<HTMLButtonElement>('.btn-create')!.click();
+    await flush();
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].vscode).toBe(true);
+    expect('vscode' in bodies[1], 'corps sans la case : champ vscode absent').toBe(false);
+    wrapper.unmount();
+  });
+
+  it('bouton_vscode_selon_la_sandbox', async () => {
+    const table = vscodeTable([
+      sandboxFixture('sb-with', { phase: 'Running', vscode: true }),
+      sandboxFixture('sb-without', { phase: 'Running' }),
+      sandboxFixture('sb-susp', { phase: 'Suspended', vscode: true }),
+    ]);
+    const { wrapper } = await mountProject('foo', table, 1280);
+
+    const cards = wrapper.findAll('.sandbox-card');
+    expect(cards).toHaveLength(3);
+
+    // Running avec vscode : bouton actif, nom accessible dédié.
+    const active = cards[0].find('.btn-vscode');
+    expect(active.exists()).toBe(true);
+    expect(active.text()).toBe('VS Code');
+    expect(active.attributes('aria-label')).toBe('Ouvrir dans VS Code');
+    expect(active.attributes('disabled')).toBeUndefined();
+
+    // Running sans vscode : pas de bouton.
+    expect(cards[1].find('.btn-vscode').exists()).toBe(false);
+
+    // Suspendue avec vscode : bouton désactivé avec explication.
+    const disabled = cards[2].find('.btn-vscode');
+    expect(disabled.exists()).toBe(true);
+    expect(disabled.attributes('disabled')).toBeDefined();
+    expect(disabled.attributes('title')).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('bouton_vscode_petit_ecran', async () => {
+    const table = vscodeTable([sandboxFixture('sb-with', { phase: 'Running', vscode: true })]);
+    const { wrapper } = await mountProject('foo', table, 800);
+    const btn = wrapper.find('.btn-vscode');
+    expect(btn.exists()).toBe(true);
+    expect(btn.attributes('disabled')).toBeDefined();
+    expect(btn.attributes('title')).toContain('1024');
+    wrapper.unmount();
+  });
+
+  it('bouton_vscode_ouvre', async () => {
+    const table = vscodeTable([sandboxFixture('sb-vsc', { phase: 'Running', vscode: true })]);
+    const { wrapper, router } = await mountProject('foo', table, 1280);
+    await wrapper.find('.btn-vscode').trigger('click');
+    await flush();
+    expect(vscodeApi.openInVsCode).toHaveBeenCalledTimes(1);
+    expect(vscodeApi.openInVsCode).toHaveBeenCalledWith('sb-vsc');
+    // Aucune navigation de la carte : le clic du bouton ne déclenche pas celui de la carte.
+    expect(router.currentRoute.value.path).toBe('/p/foo');
+    wrapper.unmount();
+  });
+
+  it('echec_d_ouverture_vscode : onglet bloqué, message affiché tel quel', async () => {
+    const blocked = new Error("Le navigateur a bloqué l'ouverture de l'onglet.");
+    blocked.name = 'PopupBlocked';
+    vscodeApi.openInVsCode.mockRejectedValue(blocked);
+    const table = vscodeTable([sandboxFixture('sb-vsc', { phase: 'Running', vscode: true })]);
+    const { wrapper } = await mountProject('foo', table, 1280);
+    await wrapper.find('.btn-vscode').trigger('click');
+    await flush();
+    expect(wrapper.find('.creation-error').text()).toBe(blocked.message);
+    wrapper.unmount();
+  });
+
+  it('echec_d_ouverture_vscode', async () => {
+    vscodeApi.openInVsCode.mockRejectedValue(
+      new ApiError(409, 'VNL-SBX-001', 'VNL-SBX-001: sandbox has no public endpoint'),
+    );
+    const table = vscodeTable([sandboxFixture('sb-vsc', { phase: 'Running', vscode: true })]);
+    const { wrapper } = await mountProject('foo', table, 1280);
+    await wrapper.find('.btn-vscode').trigger('click');
+    await flush();
+    expect(wrapper.find('.creation-error').text()).toContain('VNL-SBX-001');
     wrapper.unmount();
   });
 });

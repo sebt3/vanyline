@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { DialogClose } from 'reka-ui';
 import type { RunLaunch, Workflow, WorkflowCreate, WorkflowSummary, WorkflowUpdate } from '@vanyline/protocol';
 import { ApiError, createApiClient } from '../../api/client';
+import { openInVsCode } from '../../api/vscode';
 import { createWorkflowsClient, EngineUnavailable } from '../../api/workflowsClient';
 import { useCrudResource } from '../../composables/useCrudResource';
 import {
@@ -36,6 +37,8 @@ interface SandboxSpec {
   toolchains?: Toolchain[];
   resources?: unknown;
   suspended?: boolean;
+  /** Active VS Code dans la sandbox (`/dsd/sandbox/vscode.md`, FR-11). */
+  vscode?: boolean;
 }
 
 interface Sandbox {
@@ -48,6 +51,8 @@ interface CreateSandboxBody {
   name: string;
   project: string;
   branch: string;
+  /** Présent seulement si la case « VS Code » est cochée (dashboards.sdd). */
+  vscode?: boolean;
 }
 
 interface Project {
@@ -148,6 +153,26 @@ function ideTitle(sandbox: Sandbox): string | undefined {
   return undefined;
 }
 
+/** Titre du bouton VS Code : même règle que le bouton IDE (dashboards.sdd). */
+function vscodeTitle(sandbox: Sandbox): string | undefined {
+  if (!isRunning(sandbox)) return "La sandbox n'est pas encore prête";
+  if (!ideAvailable.value) return "VS Code demande une fenêtre d'au moins 1024 px";
+  return undefined;
+}
+
+/** VS Code : ouvre un nouvel onglet sur la sandbox (api/vscode.sdd,
+ *  /dsd/sandbox/vscode.md FR-11) ; un échec s'affiche dans le message
+ *  d'erreur d'action de l'écran. */
+async function openVsCode(sandbox: Sandbox) {
+  actionError.value = null;
+  try {
+    await openInVsCode(sandbox.metadata.name);
+  } catch (err) {
+    // `message` seul : celui d'un onglet bloqué est écrit pour l'utilisateur.
+    actionError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
 // --- Workflows ----------------------------------------------------------------
 
 const wfClient = createWorkflowsClient(client);
@@ -234,9 +259,17 @@ const chatData = computed(() => ({ project_name: props.projectName }));
 
 const formName = ref('');
 const formBranch = ref('');
+/** Case « VS Code » du formulaire de création — décochée à chaque ouverture
+ *  (dashboards.sdd). */
+const formVscode = ref(false);
 const creationError = ref<string | null>(null);
 
 const modalOpen = ref(false);
+
+function openCreateModal() {
+  formVscode.value = false;
+  modalOpen.value = true;
+}
 
 async function createSandbox() {
   if (!projectReady.value) return;
@@ -246,6 +279,10 @@ async function createSandbox() {
     project: props.projectName,
     branch: formBranch.value.trim() || 'main',
   };
+  // Cochée : le corps porte `vscode: true` ; sinon le champ est absent.
+  if (formVscode.value) {
+    body.vscode = true;
+  }
   try {
     await resource.create(body);
     formName.value = '';
@@ -293,7 +330,7 @@ async function deleteSandbox(name: string) {
             class="btn btn-create"
             :disabled="!projectReady"
             :title="projectReady ? undefined : 'Le clone initial du projet n\'est pas encore terminé'"
-            @click="modalOpen = true"
+            @click="openCreateModal"
           >
             Nouvelle sandbox
           </button>
@@ -358,6 +395,16 @@ async function deleteSandbox(name: string) {
                       >
                         IDE
                       </button>
+                      <button
+                        v-if="s.spec.vscode"
+                        class="btn btn-vscode"
+                        aria-label="Ouvrir dans VS Code"
+                        :disabled="!isRunning(s) || !ideAvailable"
+                        :title="vscodeTitle(s)"
+                        @click.stop="openVsCode(s)"
+                      >
+                        VS Code
+                      </button>
                       <button class="btn btn-overview" @click.stop="openOverview(s)">
                         Vue d'ensemble
                       </button>
@@ -414,6 +461,9 @@ async function deleteSandbox(name: string) {
             aria-label="Branche"
           />
         </Field>
+        <Field label="VS Code">
+          <input v-model="formVscode" class="field-check" type="checkbox" />
+        </Field>
         <div v-if="creationError" class="creation-error">{{ creationError }}</div>
         <template #actions>
           <button class="btn btn-create" :disabled="!projectReady" @click="createSandbox">
@@ -459,6 +509,10 @@ async function deleteSandbox(name: string) {
 </template>
 
 <style scoped>
+.field-check {
+  justify-self: start;
+}
+
 /* Coquille de l'écran : la page ne défile pas, la région de contenu défile en interne et
    l'assistant (AssistantPanel) occupe la colonne de droite à partir de md (layout.sdd). */
 .dashboard {

@@ -7,8 +7,7 @@ code-server. Le binaire arrive par une image montée en volume, comme une toolch
 pod ; le serveur de la sandbox le relaie sur son port principal sous `/vscode/`, après avoir échangé un ticket à usage
 unique contre un cookie de session.
 
-Statut : **proposition** (2026-12-10). Image, CRD, controller et serveur de la sandbox implémentés ; les specs de
-l'app et du frontend sont rédigées, à relire.
+Statut : **implémentée** (2026-12-10), pas encore publiée ni essayée sur un cluster.
 
 ## Problème et objectif
 
@@ -228,7 +227,7 @@ est conservé, code-server comparant lui aussi l'`Origin`.
 
 ## Réalisation SpecDD
 
-Dans l'ordre. Les points 1 à 4 sont implémentés.
+Dans l'ordre. Tous les points sont implémentés ; le report dans `SandboxesWidget` suivra le chantier des tableaux de bord.
 
 1. Image : `toolchains/toolchains.sdd` et sa publication (`/.github/workflows/workflows.sdd`).
 2. CRD : `crds/src/lib.sdd` (`SandboxSpec.vscode`).
