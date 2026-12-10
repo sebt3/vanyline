@@ -36,6 +36,11 @@ path = "src/bin/ruff_lsp.rs"
 tokio = { version = "1", features = ["full"] }
 rand = "0.8"
 axum = { version = "0.8", features = ["json", "macros", "ws"] }
+# Relais VS Code : client HTTP/1 + upgrade vers la socket Unix de code-server
+# (vscode/proxy.sdd — dépendances directes, déjà présentes dans le lockfile
+# via axum).
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 portable-pty = "0.9"
 axum-server = { version = "0.7", features = ["tls-rustls"] }
 tower-http = { version = "0.7", features = ["trace"] }

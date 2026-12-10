@@ -46,6 +46,7 @@ fn test_state(root: &std::path::Path) -> AppState {
     let auth = Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1496,6 +1497,7 @@ async fn git_status_endpoint_nominal() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1546,6 +1548,7 @@ async fn git_status_endpoint_clean() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1593,6 +1596,7 @@ async fn git_status_endpoint_not_a_repo() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1731,6 +1735,7 @@ async fn git_unpushed_endpoint_with_upstream() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1788,6 +1793,7 @@ async fn git_unpushed_endpoint_without_upstream() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1839,6 +1845,7 @@ async fn git_unpushed_endpoint_no_local_commits() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,
@@ -1890,6 +1897,7 @@ async fn git_unpushed_endpoint_detached_head() {
     let auth = std::sync::Arc::new(test_support::auth_state(config.clone()));
     let (fs_events, fs_flush) = vanyline_sandbox::fs_push_channels();
     let state = vanyline_sandbox::AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: std::sync::Arc::new(vanyline_sandbox::jobs::Jobs::new(std::sync::Arc::clone(
             &config,

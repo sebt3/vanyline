@@ -39,6 +39,7 @@ async fn main() -> Result<()> {
         lsp,
         fs_events,
         fs_flush,
+        vscode: Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
     };
     let app = build_app(state);
 

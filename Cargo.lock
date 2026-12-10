@@ -9099,6 +9099,8 @@ dependencies = [
  "axum-server",
  "clap",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "jsonwebtoken 11.0.0",
  "k8s-openapi",
  "kube",

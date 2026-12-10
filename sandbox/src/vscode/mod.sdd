@@ -19,6 +19,7 @@ Can modify:
   ../main.rs (la construction du champ `vscode` d'@AppState, rien d'autre)
   ../../Cargo.toml
   /Cargo.lock
+  ../auth.rs (la ligne des champs VS Code dans `test_support::test_config` seulement)
   ../mcp.rs, ../tools_impl.rs, ../ws/fs.rs, ../ws/lsp.rs, ../ws/terminal.rs, ../ws/ticket.rs
     (la ligne du champ `vscode` dans les `mod tests` seulement)
   ../../tests/auth.rs, ../../tests/health.rs, ../../tests/http.rs, ../../tests/jobs.rs
@@ -90,8 +91,8 @@ Depends on:
   ../config.rs — @Config
 
 Tasks:
-  [ ] Écrire les tests des Scenario, les voir échouer, implémenter.
-  [ ] Mettre à jour /dsd/sandbox/access.md : seconde voie d'entrée (ticket puis cookie, limitée
+  [x] Écrire les tests des Scenario, les voir échouer, implémenter.
+  [x] Mettre à jour /dsd/sandbox/access.md : seconde voie d'entrée (ticket puis cookie, limitée
     à `/vscode/`).
 
 Done when:
@@ -141,6 +142,11 @@ Scenario: mutation_d_une_autre_origine_refusee
   Given une session ouverte
   When `POST /vscode/x` avec l'`Origin` d'une autre sandbox
   Then `403` `VNL-SBX-VSC-002`
+
+Scenario: origine_en_http2_sans_en_tete_host
+  Given une session ouverte
+  When un `POST` sans en-tête `Host`, d'URI absolue, dont l'`Origin` correspond à l'autorité
+  Then l'origine est acceptée
 
 Scenario: lecture_sans_origine_acceptee
   Given une session ouverte et un code-server factice sur la socket

@@ -53,8 +53,9 @@ Must:
     rendre l'erreur sans attendre.
   Sérialiser les lancements : des appels concurrents pendant un démarrage attendent le même
     résultat et un seul processus est créé.
-  Rendre immédiatement la socket quand le processus lancé est en vie et prêt ; s'il est mort,
-    le récolter et en lancer un neuf.
+  Rendre immédiatement la socket quand un processus devenu prêt est toujours en vie, sans le
+    sonder à nouveau ; s'il est mort, le récolter et en lancer un neuf.
+  Tuer le processus si le démarrage est abandonné par l'appelant (requête interrompue).
   Après un échec, la demande suivante retente.
   Relayer la sortie standard et d'erreur de code-server vers `tracing` (`debug`), lignes
     tronquées à 4096 octets.
@@ -76,9 +77,9 @@ Raises:
     terminé avant d'être prêt, délai dépassé. Le message porte la cause.
 
 Tasks:
-  [ ] Écrire les tests des Scenario, les voir échouer, implémenter. Un script de test joue le rôle
+  [x] Écrire les tests des Scenario, les voir échouer, implémenter. Un script de test joue le rôle
     du binaire ; la socket est ouverte par le test.
-  [ ] Vérifier avec le vrai code-server de l'image que le lancement par ces arguments répond sur
+  [x] Vérifier avec le vrai code-server de l'image que le lancement par ces arguments répond sur
     `http.sock`.
 
 Done when:
@@ -115,6 +116,16 @@ Scenario: relance_apres_la_mort
   Given une instance prête, puis tuée
   When `ensure_running`
   Then un second lancement et la socket est rendue
+
+Scenario: vivant_mais_socket_muette
+  Given une instance devenue prête, dont la socket n'accepte plus
+  When `ensure_running`
+  Then la socket est rendue sans attendre, et aucun second lancement
+
+Scenario: demarrage_abandonne
+  Given un démarrage en cours
+  When l'appelant abandonne l'attente
+  Then le processus lancé ne tourne plus
 
 Scenario: binaire_qui_sort_aussitot
   Given un binaire factice qui sort avec le code 1

@@ -117,6 +117,24 @@ pub struct Config {
     /// callbacks d'awakeable des jobs ; absente ⇒ jobs sans callback
     #[arg(long, env = "VNL_RESTATE_INGRESS_URL")]
     pub restate_ingress_url: Option<String>,
+
+    /// Binaire code-server ; sa présence active VS Code (./vscode/mod.sdd),
+    /// posé par le controller
+    #[arg(long, env = "VNL_VSCODE_BIN")]
+    pub vscode_bin: Option<PathBuf>,
+
+    /// État de VS Code propre à cette sandbox, posé par le controller avec
+    /// `vscode_bin`
+    #[arg(long, env = "VNL_VSCODE_STATE_DIR")]
+    pub vscode_state_dir: Option<PathBuf>,
+
+    /// Réglages et extensions communs aux sandboxes de l'Owner
+    #[arg(
+        long,
+        env = "VNL_VSCODE_SHARED_DIR",
+        default_value = "/home/vanyline/.local/share/vanyline-vscode/shared"
+    )]
+    pub vscode_shared_dir: PathBuf,
 }
 
 impl Config {
@@ -142,7 +160,7 @@ impl Config {
     ///
     /// Message d'erreur unique décrivant le premier paramètre non exploitable
     /// (`owner_subject`, `token_issuer`, algorithme épinglé, paires TLS,
-    /// `jwks_url`).
+    /// `jwks_url`, chemins VS Code).
     pub fn validate(&self) -> Result<()> {
         let owner = self.owner_subject.as_deref().unwrap_or("");
         if owner.trim().is_empty() {
@@ -175,6 +193,20 @@ impl Config {
         {
             bail!("jwks source must not be empty");
         }
+        if self
+            .vscode_bin
+            .as_deref()
+            .is_some_and(|p| p.as_os_str().is_empty())
+            || self
+                .vscode_state_dir
+                .as_deref()
+                .is_some_and(|p| p.as_os_str().is_empty())
+        {
+            bail!("vscode paths must not be empty");
+        }
+        if self.vscode_bin.is_some() && self.vscode_state_dir.is_none() {
+            bail!("--vscode-state-dir (or VNL_VSCODE_STATE_DIR) is required with --vscode-bin");
+        }
         Ok(())
     }
 }
@@ -203,6 +235,10 @@ mod tests {
             health_poll_secs: 60,
             health_base_ref: None,
             restate_ingress_url: None,
+            vscode_bin: None,
+            vscode_state_dir: None,
+            vscode_shared_dir: Path::new("/home/vanyline/.local/share/vanyline-vscode/shared")
+                .into(),
         }
     }
 
@@ -386,5 +422,45 @@ mod tests {
         let mut c = base();
         c.jwks_file = Some("/tmp/jwks.json".into());
         c.validate().unwrap();
+    }
+
+    // Scenario: vscode_inactif_par_defaut
+    #[test]
+    fn vscode_inactif_par_defaut() {
+        let c = Config::try_parse_from(["vanyline-sandbox"]).unwrap();
+        assert!(c.vscode_bin.is_none());
+        assert!(c.vscode_state_dir.is_none());
+        assert_eq!(
+            c.vscode_shared_dir,
+            Path::new("/home/vanyline/.local/share/vanyline-vscode/shared")
+        );
+        // La validation passe avec les champs VS Code par défaut (config nominale).
+        base().validate().unwrap();
+    }
+
+    // Scenario: vscode_sans_repertoire_d_etat_refuse
+    #[test]
+    fn vscode_sans_repertoire_d_etat_refuse() {
+        let mut c = base();
+        c.vscode_bin = Some(Path::new("/toolchains/vscode/bin/code-server").into());
+        let err = c.validate().unwrap_err().to_string();
+        assert_eq!(
+            err,
+            "--vscode-state-dir (or VNL_VSCODE_STATE_DIR) is required with --vscode-bin"
+        );
+    }
+
+    // Scenario: vscode_chemin_vide_refuse
+    #[test]
+    fn vscode_chemin_vide_refuse() {
+        let mut c = base();
+        c.vscode_bin = Some(Path::new("").into());
+        let err = c.validate().unwrap_err().to_string();
+        assert_eq!(err, "vscode paths must not be empty");
+
+        let mut c = base();
+        c.vscode_state_dir = Some(Path::new("").into());
+        let err = c.validate().unwrap_err().to_string();
+        assert_eq!(err, "vscode paths must not be empty");
     }
 }

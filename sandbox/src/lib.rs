@@ -37,6 +37,9 @@ pub mod telemetry;
 /// (spec : `./tools_impl.sdd`, `./health.sdd`).
 pub mod tools_impl;
 pub mod venv;
+/// VS Code dans le navigateur via code-server : routes `/vscode/` du port
+/// principal, sessions, processus et relais (spec : `./vscode/mod.sdd`).
+pub mod vscode;
 pub mod ws;
 
 use std::collections::HashMap;
@@ -51,7 +54,7 @@ use axum::{
     http::StatusCode,
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{any, delete, get, post},
 };
 use tokio::sync::{broadcast, oneshot};
 use tower_http::trace::TraceLayer;
@@ -94,6 +97,11 @@ pub struct AppState {
     /// forme que `health` (décision 2026-10-10), champ `Arc` partagé par les
     /// routes `/jobs*` du port principal protégé.
     pub jobs: Arc<jobs::Jobs>,
+    /// État du module VS Code (spec `./vscode/mod.sdd`) : magasin de sessions
+    /// navigateur et, si l'option est active, superviseur de code-server.
+    /// Tenu derrière un `Arc` — les routes `/vscode*` le consomment via
+    /// `@vscode::handle_vscode`.
+    pub vscode: Arc<vscode::VsCode>,
 }
 
 /// Capacité du canal `fs_events` (frames de push /ws/fs, tâche 08b).
@@ -219,8 +227,10 @@ impl FsFlushRequests {
 }
 
 /// Construit le routeur principal du port d'écoute (`listen`) : routes
-/// protégées par le jeton d'Owner et upgrades WS par ticket. AUCUNE route
-/// publique : `/health` et `/metrics` vivent sur le port d'exploitation
+/// protégées par le jeton d'Owner et upgrades WS par ticket, plus les routes
+/// `/vscode*` (garde propre à `./vscode/mod.sdd` : ticket puis cookie de
+/// session, jamais le jeton d'Owner). AUCUNE autre route publique :
+/// `/health` et `/metrics` vivent sur le port d'exploitation
 /// ([`build_ops_app`], [`spawn_ops_server`]), jamais ici (spec `./lib.sdd`).
 pub fn build_app(state: AppState) -> Router {
     // Tâche de fond de la santé du code (spec `./health.sdd`) : premier calcul
@@ -284,9 +294,19 @@ pub fn build_app(state: AppState) -> Router {
             )),
         );
 
+    // VS Code (spec `./vscode/mod.sdd`) : toutes méthodes, ni
+    // @require_auth ni garde WS — la garde (ticket puis cookie de session,
+    // contrôle d'origine) vit dans @vscode::handle_vscode ; les routes
+    // rendent 404 quand l'option est inactive.
+    let vscode_routes = Router::new()
+        .route("/vscode", any(vscode::handle_vscode))
+        .route("/vscode/", any(vscode::handle_vscode))
+        .route("/vscode/{*path}", any(vscode::handle_vscode));
+
     Router::new()
         .merge(protected)
         .merge(ws)
+        .merge(vscode_routes)
         .layer(middleware::from_fn(track_metrics))
         // Le @TraceLayer ne doit JAMAIS journaliser la valeur du paramètre
         // de query `ticket` (spec `./lib.sdd`, `Must`) : le span et l'event
@@ -439,9 +459,19 @@ async fn metrics_handler() -> impl IntoResponse {
 
 async fn track_metrics(req: Request, next: Next) -> Response {
     let method = req.method().to_string();
-    // Use the path as-is; routes are static in this template so cardinality is low.
-    // When you add :param routes in a fork, normalise to the route template instead.
-    let path = req.uri().path().to_string();
+    // VS Code sert des centaines de fichiers sous `/vscode/` : le label
+    // `path` est normalisé sur `/vscode` pour `/vscode` et tout chemin sous
+    // `/vscode/` (spec `./lib.sdd`, Must + Scenario
+    // metriques_vscode_sur_un_seul_chemin). Pour les autres routes le chemin
+    // est utilisé tel quel ; quand des routes à paramètre seront ajoutées,
+    // normaliser sur le gabarit de route.
+    // Valeur possessive : `req` est moved dans `next.run` juste après.
+    let raw_path = req.uri().path();
+    let path: String = if raw_path == "/vscode" || raw_path.starts_with("/vscode/") {
+        "/vscode".to_string()
+    } else {
+        raw_path.to_string()
+    };
     let start = Instant::now();
 
     let response = next.run(req).await;
@@ -557,6 +587,7 @@ mod tests {
         let auth = std::sync::Arc::new(crate::auth::test_support::auth_state(config.clone()));
         let (fs_events, fs_flush) = super::fs_push_channels();
         let state = super::AppState {
+            vscode: std::sync::Arc::new(crate::vscode::VsCode::new(&config)),
             health: crate::health::CodeHealth::new(config.clone()),
             jobs: std::sync::Arc::new(crate::jobs::Jobs::new(std::sync::Arc::clone(&config))),
             config,
@@ -625,5 +656,57 @@ mod tests {
             let _ = tx.send(format!("frame-{i}"));
         }
         assert!(matches!(rx.try_recv(), Err(TryRecvError::Lagged(_))));
+    }
+
+    // Scenario: metriques_vscode_sur_un_seul_chemin
+    #[tokio::test]
+    async fn metriques_vscode_sur_un_seul_chemin() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        // Recorder Prometheus installé une fois par process de test.
+        static PROMETHEUS_INIT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        PROMETHEUS_INIT.get_or_init(|| {
+            crate::telemetry::init_prometheus().expect("Prometheus recorder init failed in tests");
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let config = std::sync::Arc::new(crate::auth::test_support::test_config(dir.path()));
+        let auth = std::sync::Arc::new(crate::auth::test_support::auth_state(config.clone()));
+        let (fs_events, fs_flush) = super::fs_push_channels();
+        let state = super::AppState {
+            // VS Code inactif : les routes répondent 404, mais
+            // @track_metrics enveloppe tout le router fusionné.
+            vscode: std::sync::Arc::new(crate::vscode::VsCode::new(&config)),
+            health: crate::health::CodeHealth::new(config.clone()),
+            jobs: std::sync::Arc::new(crate::jobs::Jobs::new(std::sync::Arc::clone(&config))),
+            config,
+            auth,
+            tickets: crate::ws::ticket::TicketStore::new(),
+            lsp: std::sync::Arc::new(crate::lsp::LspManager::default()),
+            fs_events,
+            fs_flush,
+        };
+        let app = super::build_app(state);
+        for uri in ["/vscode/static/a-unique.js", "/vscode/static/b-unique.js"] {
+            let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+            let resp = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+
+        let body = crate::telemetry::render_metrics().expect("recorder installé");
+        assert!(
+            body.contains("path=\"/vscode\""),
+            "le label path est normalisé sur /vscode :\n{body}"
+        );
+        assert!(
+            !body.contains("a-unique.js"),
+            "chemin brut dans les métriques :\n{body}"
+        );
+        assert!(
+            !body.contains("b-unique.js"),
+            "chemin brut dans les métriques :\n{body}"
+        );
     }
 }

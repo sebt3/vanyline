@@ -285,6 +285,7 @@ mod tests {
 
         let (fs_events, fs_flush) = crate::fs_push_channels();
         AppState {
+            vscode: std::sync::Arc::new(crate::vscode::VsCode::new(&config)),
             health: crate::health::CodeHealth::new(config.clone()),
             jobs: Arc::new(crate::jobs::Jobs::new(Arc::clone(&config))),
             config,
@@ -461,6 +462,7 @@ mod tests {
 
         let (fs_events, fs_flush) = crate::fs_push_channels();
         let state = AppState {
+            vscode: std::sync::Arc::new(crate::vscode::VsCode::new(&config)),
             health: crate::health::CodeHealth::new(config.clone()),
             jobs: Arc::new(crate::jobs::Jobs::new(Arc::clone(&config))),
             config,

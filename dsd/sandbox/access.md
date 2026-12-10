@@ -2,7 +2,7 @@
 
 ## Résumé
 
-La Solution `sandbox/access` décrit qui peut entrer dans la sandbox et par quelle voie : le port principal, fermé par le jeton d'Owner (`sandbox#BR-1`) ; l'ouverture des WebSocket éditeur, par un ticket court-vécu à usage unique ; le port d'exploitation, sans authentification, réservé aux sondes et à la supervision (`/health`, `/metrics`) ; et la télémétrie du process (journaux, métriques Prometheus, traces OTLP optionnelles).
+La Solution `sandbox/access` décrit qui peut entrer dans la sandbox et par quelle voie : le port principal, fermé par le jeton d'Owner (`sandbox#BR-1`) ; l'ouverture des WebSocket éditeur, par un ticket court-vécu à usage unique ; l'entrée dans VS Code, par ce même ticket échangé contre un cookie de session ; le port d'exploitation, sans authentification, réservé aux sondes et à la supervision (`/health`, `/metrics`) ; et la télémétrie du process (journaux, métriques Prometheus, traces OTLP optionnelles).
 
 Elle est réalisée par `sandbox/src/auth.rs`, `sandbox/src/ws/ticket.rs`, le câblage de `sandbox/src/lib.rs`, le démarrage de `sandbox/src/main.rs` et `sandbox/src/telemetry.rs`. Ce document descend en exigences le contrat déjà écrit dans les specs `.sdd` ; il ne redéfinit pas les règles du domaine, qu'il référence. Reverse-engineering : chaque exigence cite sa spec ; contradictions et code non relu sont en Open Issues.
 
@@ -23,6 +23,7 @@ Hors périmètre :
 
 - le contenu des routes protégées (MCP, git, santé du code, jobs) : Solutions `sandbox/mcp`, `sandbox/git`, `sandbox/code-health`, `sandbox/jobs` (section « Paysage des Solutions » de `dsd/sandbox.md`) ;
 - le contenu des WebSocket `/ws/fs`, `/ws/terminal`, `/ws/lsp/*` une fois la garde franchie : Solution `sandbox/editor` ;
+- les routes `/vscode/*` du port principal, leur session et leur cookie : Solution `sandbox/vscode` (`FR-6` à `FR-9`). Elles ne passent pas par `require_auth` ; c'est la seule exception à `FR-1` ;
 - la création du Service, de l'Ingress et des NetworkPolicy : domaine `workspaces` et specs du controller ; le TokenRequest relève de `app` et de `lib/src/k8s.sdd` ;
 - la décision d'accorder un jeton d'Owner à un utilisateur (lien utilisateur↔Owner) : `app`, puis RBAC Kubernetes pour un opérateur ; le modèle de menace de l'agent de code, notamment ce qu'il peut faire du jeton présent dans son pod, relève de `sandbox#OI-1`.
 
@@ -68,7 +69,7 @@ Hors périmètre :
 
 ## Exigences fonctionnelles
 
-- **FR-1 - MUST:** Chaque route du port principal listée dans `lib.sdd` (MCP, git, code-health, `POST /ws/ticket`) est protégée par `require_auth`. Aucune route non authentifiée n'est montée sur ce port.
+- **FR-1 - MUST:** Chaque route du port principal listée dans `lib.sdd` (MCP, git, code-health, `POST /ws/ticket`) est protégée par `require_auth`. Aucune route non authentifiée n'est montée sur ce port. Les routes `/vscode/*` portent leur propre garde, ticket puis cookie de session (`sandbox/vscode`).
     - **Source:** `sandbox/src/lib.sdd`, Must ; `sandbox/src/auth.sdd`, Handles
     - **Verified by:** `AC-7`
 - **FR-2 - MUST:** Le jeton est lu depuis `Authorization: Bearer <jeton>` (préfixe exact, sensible à la casse). Un en-tête absent, non UTF-8 ou sans ce préfixe rend 401 `VNL-SBX-AUTH-001`, sans appel réseau.
@@ -152,6 +153,7 @@ Flux d'entrée :
 Navigateur --(cookie)--> app --(Bearer jeton Owner)--> POST /ws/ticket          port principal
            <--(ticket, 30 s)--------------------------'
 Navigateur --(WS ?ticket=...)--> /ws/fs | /ws/terminal | /ws/lsp/{tc}          garde ws_auth_middleware
+Navigateur --(?ticket= puis cookie)--> /vscode/*                               garde sandbox/vscode
 Appelant   --(Bearer jeton Owner)--> /mcp | /git/* | /code-health/* | /ws/ticket  garde require_auth
 Sondes, supervision --(HTTP sans auth)--> :ops_listen /health | /metrics        port d'exploitation
 ```

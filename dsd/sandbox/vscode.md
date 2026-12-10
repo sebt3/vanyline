@@ -7,8 +7,8 @@ code-server. Le binaire arrive par une image montée en volume, comme une toolch
 pod ; le serveur de la sandbox le relaie sur son port principal sous `/vscode/`, après avoir échangé un ticket à usage
 unique contre un cookie de session.
 
-Statut : **proposition** (2026-12-10). Image, CRD et controller implémentés ; specs du serveur de la sandbox rédigées,
-à relire ; celles de l'app et du frontend restent à écrire.
+Statut : **proposition** (2026-12-10). Image, CRD, controller et serveur de la sandbox implémentés ; les specs de
+l'app et du frontend restent à écrire.
 
 ## Problème et objectif
 
@@ -221,12 +221,14 @@ est conservé, code-server comparant lui aussi l'`Origin`.
 - **DEC-6 - Workspace Trust conservé**
     - **Context:** un dépôt cloné peut déclarer des tâches lancées à l'ouverture, avec accès au home partagé de l'Owner.
     - **Decision:** code-server est lancé sans `--disable-workspace-trust`.
-    - **Consequences:** VS Code demande confirmation à la première ouverture d'un dossier.
+    - **Consequences:** un dossier encore jamais approuvé s'ouvre en « Restricted Mode » (tâches et débogage
+      désactivés), avec un bandeau et un bouton « Trust » ; aucune fenêtre ne s'impose au démarrage (constaté avec
+      code-server 4.150.0 le 2026-12-10).
     - **Source:** décision du développeur, 2026-12-10
 
 ## Réalisation SpecDD
 
-Dans l'ordre. Les points 1 à 3 sont implémentés, le point 4 est rédigé.
+Dans l'ordre. Les points 1 à 4 sont implémentés.
 
 1. Image : `toolchains/toolchains.sdd` et sa publication (`/.github/workflows/workflows.sdd`).
 2. CRD : `crds/src/lib.sdd` (`SandboxSpec.vscode`).
@@ -269,6 +271,9 @@ Dans l'ordre. Les points 1 à 3 sont implémentés, le point 4 est rédigé.
   vers les binaires des toolchains (`rust-analyzer`, `pyright`).
 - **OI-3 - Révocation:** pas de révocation immédiate ; la durée de vie de 7 jours borne les nouvelles requêtes, pas un
   WebSocket resté ouvert. **TBD** si ce n'est pas assez.
+- **OI-7 - TLS dans le serveur de la sandbox:** `--tls-cert` fait paniquer le serveur au démarrage (fournisseur
+  cryptographique rustls non choisi), indépendamment de VS Code. Sans effet en production, où l'Ingress termine TLS.
+  **TBD.**
 - **OI-4 - Extensions préinstallées:** **TBD :** aucune, ou un jeu par toolchain embarqué dans l'image.
 - **OI-5 - Accès sans Application:** sans Ingress, pas de VS Code (`sandbox/editor#OI-7`). **TBD.**
 

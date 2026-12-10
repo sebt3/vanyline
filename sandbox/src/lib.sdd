@@ -212,7 +212,7 @@ Handles:
     compilation, pas à l'exécution.
 
 Tasks:
-  [ ] VS Code : monter les routes `/vscode`, ajouter le champ @AppState `vscode`, normaliser le
+  [x] VS Code : monter les routes `/vscode`, ajouter le champ @AppState `vscode`, normaliser le
     label de métrique.
   [ ] Relecture par Sébastien — spec produite en reverse-engineering ; le comportement
     accidentel ne devient contrat qu'après cette relecture (`.specdd/bootstrap.project.md`).

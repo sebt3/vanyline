@@ -52,7 +52,7 @@ Depends on:
   `axum` — @HeaderMap
 
 Tasks:
-  [ ] Écrire les tests des Scenario, les voir échouer, implémenter.
+  [x] Écrire les tests des Scenario, les voir échouer, implémenter.
 
 Done when:
   Chaque Scenario a un test vert portant son titre.

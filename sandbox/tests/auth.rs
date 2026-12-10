@@ -58,6 +58,7 @@ fn app_state_with(auth: AuthState, root: &std::path::Path) -> AppState {
     let config = Arc::new(test_support::test_config(root));
     let (fs_events, fs_flush) = fs_push_channels();
     AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         health: vanyline_sandbox::health::CodeHealth::new(config.clone()),
         jobs: Arc::new(vanyline_sandbox::jobs::Jobs::new(Arc::clone(&config))),
         config,

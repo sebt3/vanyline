@@ -142,7 +142,7 @@ Tasks:
   [?] `@Config` dérive `Clone` ; vérifier avant nettoyage que seuls les tests des modules pairs
     en dépendent.
   [ ] Convertir chaque Scenario en test taggé par son titre, compilé, vu échouer, puis vert.
-  [ ] VS Code : ajouter les champs `vscode_bin`, `vscode_state_dir`, `vscode_shared_dir` et les
+  [x] VS Code : ajouter les champs `vscode_bin`, `vscode_state_dir`, `vscode_shared_dir` et les
     validations 7 et 8.
 
 Done when:

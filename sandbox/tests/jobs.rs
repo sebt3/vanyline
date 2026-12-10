@@ -85,6 +85,7 @@ fn state_on(
     let auth = Arc::new(test_support::auth_state(Arc::clone(&config)));
     let (fs_events, fs_flush) = fs_push_channels();
     AppState {
+        vscode: std::sync::Arc::new(vanyline_sandbox::vscode::VsCode::new(&config)),
         config,
         auth,
         tickets: vanyline_sandbox::ws::ticket::TicketStore::new(),

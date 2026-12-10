@@ -53,7 +53,7 @@ Raises:
     réponse.
 
 Tasks:
-  [ ] Écrire les tests des Scenario contre un serveur factice sur socket Unix, les voir échouer,
+  [x] Écrire les tests des Scenario contre un serveur factice sur socket Unix, les voir échouer,
     implémenter.
 
 Done when:
