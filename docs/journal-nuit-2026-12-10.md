@@ -71,3 +71,9 @@ indépendamment de la 0.5.0.
   sous-agent (absent = tous, `[]` = aucun ; lymaille refuse la clé sur un agent `work`/`config`). Le formulaire de
   contexte gagne le champ « toolsets » : sans lui, aucun écran ne permettait de donner un outil à un agent.
 
+
+### Bloc 4 — tableaux de bord web
+
+Aucun choix de fond : alignement sur le contrat du bloc 2 (lignes `{screen, kind, title, body}`, codes
+`MRD-DASHBOARDS-*`, doublon de personnalisation en 409). Un point corrigé au passage : le widget scripté web refusait les
+sorties `timeseries`, que le serveur sait produire.

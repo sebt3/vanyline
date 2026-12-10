@@ -5,8 +5,8 @@ Platform: TypeScript/Vue 3/@nuxt/ui
 Purpose:
   Le widget graphique `timeseries` (`dsd/app/widgets.md#DEC-7`, `FR-8`) : rend, avec ECharts (chargé à la demande, `DEC-4`), une ou
   plusieurs séries `[t, v]` figées, avec leurs repères et seuils. Il **ne rafraîchit rien et n'interroge aucune source** : il rend la
-  donnée reçue, qu'elle vienne de la `config` d'un widget ou de la sortie d'un script (`ScriptedWidget`). Contrat de la `config` :
-  `app/src/widgets/output.sdd` (grammaire fermée).
+  donnée reçue, qu'elle vienne de la `config` d'un widget ou de la sortie d'un script (`ScriptedWidget`). La `config` suit
+  la grammaire fermée du type `timeseries` de miryad-core (`dashboards`, types génériques), reprise ci-dessous.
 
 Owns:
   ./TimeSeriesWidget.vue
@@ -18,7 +18,9 @@ Can read:
   ./ChartWidget.sdd
 
 Exposes:
-  TimeSeriesWidget — props : `config` `{ title?, unit?, series, markers?, thresholds?, source? }`.
+  TimeSeriesWidget — props : `config` `{ title?, unit?, series, markers?, thresholds?, source? }` ; `series` :
+    `{ name, labels?, points: [t, v][] }` (au moins une) ; `markers` : `{ at, label }` ; `thresholds` :
+    `{ value, label }`.
 
 Handles:
   Grammaire fermée : toute autre forme (clé inconnue, `t` non croissant, `v` ni nombre fini ni `null`, bornes dépassées : 20 séries, 2 000 points

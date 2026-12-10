@@ -18,8 +18,10 @@ Exposes:
     et leurs besoins (`widgetRegistry`) et rappelle les bornes (24 widgets, 64 Kio, grille de 12 colonnes).
 
 Handles:
-  Enregistrer envoie la définition par `saveCustom` (ou la met à jour pour un complémentaire) ; une définition invalide est refusée par le serveur avec `VNL-APP-DSH-001..012` : le code et le message sont affichés
-    tels quels, jamais corrigés en silence. Un JSON illisible est signalé avant l'envoi. Un doublon de personnalisation (`VNL-APP-DSH-009`) est expliqué.
+  Enregistrer envoie la définition par `saveCustom` (ou `update` pour un complémentaire), la grille (`layout`) du tableau
+    courant étant reprise telle quelle ; une définition invalide est refusée par le serveur avec un code
+    `MRD-DASHBOARDS-NNN` : le code et le message sont affichés tels quels, jamais corrigés en silence. Un JSON illisible
+    est signalé avant l'envoi. Un doublon de personnalisation (409) est expliqué.
   Un champ `config` d'un widget `scripted` est modifiable (le script est un champ de la définition de l'utilisateur) mais n'est JAMAIS exécuté ici.
 
 Must:
@@ -33,7 +35,7 @@ Scenario: enregistrer une définition valide
 
 Scenario: définition refusée
   Given plus de 24 widgets
-  When l'API répond 422 `VNL-APP-DSH-001`
+  When l'API répond 422 `MRD-DASHBOARDS-001`
   Then le code et le message sont affichés, rien n'est corrigé
 
 Scenario: JSON illisible

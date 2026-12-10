@@ -23,7 +23,7 @@ Exposes:
     (une définition éphémère à rendre à la place, `FR-9`).
 
 Handles:
-  Chargement : `resolve(screen)` (défaut ou personnalisation) ; un tableau complémentaire se lit par son identifiant (`get("dashboards", id)`) ; états chargement (squelette), erreur (message et Réessayer), écran impossible
+  Chargement : `resolve(screen)` (défaut ou personnalisation) ; un tableau complémentaire se lit par son identifiant (`dashboardClient.get(id)`) ; états chargement (squelette), erreur (message et Réessayer), écran impossible
     (`VNL-APP-DSH-010` : message explicite, retour à l'accueil).
   En-tête : titre du tableau, origine (« par défaut » ou « personnalisé »), actions « Personnaliser » (ouvre `DashboardEditor`) et « Rendre les défauts » (visible seulement quand l'origine est `custom` ; confirme puis
     `resetToDefault`). Un tableau complémentaire ne porte pas « Rendre les défauts » mais « Renommer » et « Supprimer ».

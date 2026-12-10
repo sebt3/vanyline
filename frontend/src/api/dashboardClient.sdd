@@ -3,34 +3,52 @@ Spec: dashboardClient — résolution et gestion des tableaux de bord
 Platform: TypeScript
 
 Purpose:
-  Le client des tableaux de bord de l'app (`dsd/app/dashboards.md#FR-2`, `FR-5`, `DEC-3`, `DEC-5`) : la route de RÉSOLUTION
-  (`GET /api/dashboards/resolve`, qui rend le tableau effectif d'un écran et son origine) et la gestion des tableaux
-  complémentaires et des personnalisations par le CRUD générique de la ressource `dashboards` (`resourceClient`). Il reprend
-  les types générés par ts-rs (`@vanyline/protocol`, `dashboard-domain`).
+  Le client des tableaux de bord (`dsd/app/dashboards.md#FR-2`, `FR-5`, `DEC-3`, `DEC-5`, `DEC-8`) : la route de RÉSOLUTION
+  d'`app` (`GET /api/dashboards/resolve`, qui rend le tableau effectif d'un écran et son origine) et la gestion des
+  tableaux complémentaires et des personnalisations par le CRUD générique de la ressource `dashboards` de miryad-core
+  (`resourceClient`). Il reprend les types que la crate exporte (`@vanyline/protocol`, `generated/dashboards/`).
 
 Owns:
   ./dashboardClient.ts
+
+Can modify:
+  /packages/protocol/src/index.ts
 
 Can read:
   ./resourceClient.sdd
   ./client.ts
   /app/src/dashboards/resolve.sdd
-  /app/src/db/entities/dashboards.sdd
-  /packages/protocol/src/generated/dashboard-domain.ts
+  /app/src/dashboards/screen.sdd
+  /packages/protocol/src/generated/dashboards/
 
 Exposes:
-  `resolve(screen)` -> `{ dashboard: DashboardView, origin: 'default' | 'custom' }` : `GET /api/dashboards/resolve?scope=&project=&sandbox=` ;
-    `screen` = `{ scope: 'home' }` | `{ scope: 'project', project }` | `{ scope: 'sandbox', sandbox }` (noms K8s de la sandbox, `app/dashboards#resolve`) ;
-    l'écran impossible (400 `VNL-APP-DSH-010`) est rendu en `DashboardError`.
-  `listComplementary(project)` -> tableaux `kind = complementary` du projet : `list("dashboards", { kind: "complementary", project_id })` ;
-  `createComplementary(project, title, def)`, `rename(id, title)`, `remove(id)`.
-  `saveCustom(screen, def)` : crée ou met à jour la personnalisation (ligne `custom` de l'écran) ; `resetToDefault(id)` : supprime la
-    personnalisation (la résolution revient au défaut).
-  `DashboardError` { status, code (`VNL-APP-DSH-NNN`), message } ; `isDuplicateCustom(err)` pour le 422 `VNL-APP-DSH-009`.
+  `resolve(screen)` -> `Resolved` `{ origin: 'default' | 'custom', dashboard: DashboardView }` :
+    `GET /api/dashboards/resolve?scope=&project=&sandbox=` ; `screen` = `{ scope: 'home' }` |
+    `{ scope: 'project', project }` | `{ scope: 'sandbox', sandbox }` (nom K8s de la sandbox) ; l'écran impossible
+    (400 `VNL-APP-DSH-010`) est rendu en `DashboardError`. `DashboardView` = `{ id, screen, kind, title, layout,
+    widgets }` ; `id` est nul pour un défaut.
+  `get(id)` -> `DashboardView` : `get("dashboards", id)`.
+  `listComplementary(project)` -> `DashboardView[]` : résout l'écran du projet pour connaître sa chaîne `screen`, puis
+    `list("dashboards", { screen, kind: "complementary" })`.
+  `createComplementary(project, def)` : `create("dashboards", { screen, kind: "complementary", title, body })`, `screen`
+    obtenu de la même façon.
+  `saveCustom(view, def)` : `view` est le tableau affiché. S'il est `custom`, `update("dashboards", view.id,
+    { title, body })` ; s'il est `default`, `create("dashboards", { screen: view.screen, kind: "custom", title, body })`.
+  `rename(id, title)`, `update(id, def)`, `remove(id)` ; `resetToDefault(id)` : supprime la personnalisation (la
+    résolution revient au défaut).
+  `DashboardError` { status, code (`MRD-DASHBOARDS-NNN` ou `VNL-APP-DSH-010`), message } ; `isDuplicateCustom(err)` pour
+    le 409 d'unicité d'une seconde personnalisation du même écran.
+
+Handles:
+  Une ligne de la ressource est `{ id, screen, kind, title, body: { layout, widgets } }` ; ce fichier est le seul à
+    connaître `body` : il rend et accepte des `DashboardView` à plat.
+  La chaîne `screen` est opaque côté navigateur : elle vient toujours d'une réponse du serveur, jamais d'une
+    concaténation.
 
 Must:
   Passer par `client.ts` / `resourceClient` ; ne jamais construire de définition côté client (elle vient de l'API ou du formulaire).
-  Rendre les erreurs de validation (`VNL-APP-DSH-001..012`) avec leur code et leur message, jamais corrigées en silence.
+  Rendre les erreurs de validation (`MRD-DASHBOARDS-001..009`, `014`, `015`, `027`, `028`) avec leur code et leur
+    message, jamais corrigées en silence.
 
 Must not:
   Calculer l'origine d'un tableau (elle vient de l'API) ; appeler la sandbox.
@@ -50,9 +68,24 @@ Scenario: rendre les défauts
   When `resetToDefault(5)`
   Then `DELETE /api/v1/dashboards/5`
 
+Scenario: première personnalisation
+  Given un tableau affiché d'origine défaut, `screen` = `project/7`
+  When `saveCustom(view, def)`
+  Then `POST /api/v1/dashboards` avec `screen: "project/7"`, `kind: "custom"` et `body` portant `layout` et `widgets`
+
+Scenario: mise à jour d'une personnalisation
+  Given un tableau affiché `custom` d'identifiant 5
+  When `saveCustom(view, def)`
+  Then un `PUT` de la ligne 5 complète, `screen` et `kind` inchangés
+
+Scenario: tableaux complémentaires d'un projet
+  Given une résolution du projet `demo` rendant `screen` = `project/7`
+  When `listComplementary('demo')`
+  Then la liste est filtrée sur `screen=project/7&kind=complementary` et chaque ligne est rendue à plat
+
 Scenario: doublon de personnalisation
   Given une seconde création `custom` sur le même écran
-  When `saveCustom` échoue en 422 `VNL-APP-DSH-009`
+  When `saveCustom` échoue en 409
   Then `isDuplicateCustom` est vrai
 
 Tasks:
