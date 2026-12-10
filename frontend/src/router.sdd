@@ -18,7 +18,8 @@ Exposes:
     `/p/:projectName/d/:dashboardId` (nom `dashboard`) → `scope = complementary` ; inchangées : `/p/:projectName/s/:sandboxName` (IDE), `/p/:projectName/runs/:runId` (détail d'un run), `/settings`.
   `/p/:projectName/s/:sandboxName/review` (nom `sandbox-review`) → `ReviewView`
     (`./components/review/ReviewView.sdd`).
-  `:sandboxName` est le nom K8s de la CR de la sandbox ; `:dashboardId` un entier.
+  `/p/:projectName/a/:artifactId` (nom `artifact`) → `ArtifactView` (`./components/artifacts/ArtifactView.sdd`).
+  `:sandboxName` est le nom K8s de la CR de la sandbox ; `:dashboardId` et `:artifactId` des entiers.
 
 Must:
   Garder les noms de route existants (`home`, `project`, `sandbox-overview`) : les liens et les tests les utilisent.

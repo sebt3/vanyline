@@ -1,0 +1,58 @@
+Spec: ArtifactFrame — affichage isolé d'un artefact
+
+Platform: TypeScript/Vue 3
+
+Purpose:
+  Le SEUL composant qui rend le HTML d'un artefact (`dsd/app/artifacts.md#FR-4`, `P-2`, `DEC-2`, `DEC-3`,
+  `app#BR-5`). Contenu écrit par un LLM, JavaScript compris : il s'exécute isolé de l'application. Fichier de
+  sécurité : toute modification se relit comme telle.
+
+Owns:
+  ./ArtifactFrame.vue
+
+References:
+  /dsd/app/artifacts.md — `FR-4`, `AC-1`
+
+Exposes:
+  ArtifactFrame — props `html: string`, `title: string`, `zoom?: number` (0,25 à 2).
+
+Handles:
+  Un `iframe` dont l'attribut `sandbox` vaut exactement `allow-scripts`, alimenté par `srcdoc`, avec
+    `referrerpolicy="no-referrer"` et le titre en `title`.
+  Le `srcdoc` est une balise de politique suivie du `html` : `<meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;
+    font-src data:">`.
+  Le zoom est une transformation CSS de l'`iframe` ; il ne modifie pas le document.
+  Si l'`iframe` charge un second document (l'artefact a navigué), il est remplacé par un message « cet artefact a
+    tenté de quitter sa page » et n'est pas rechargé.
+
+Must:
+  N'avoir ni `allow-same-origin`, ni `allow-top-navigation`, ni `allow-popups`, ni `allow-forms`, ni `allow-modals`,
+    ni `allow-downloads`.
+  Placer la politique AVANT tout contenu de l'artefact.
+
+Must not:
+  Écouter ou envoyer de message entre l'`iframe` et l'application (`postMessage`).
+  Insérer le `html` ailleurs que dans `srcdoc` (jamais `v-html`).
+
+Scenario: attributs d'isolation
+  Given un artefact quelconque
+  When le composant est monté
+  Then `sandbox` vaut exactement `allow-scripts` et `srcdoc` commence par la politique
+
+Scenario: l'isolation tient dans un vrai navigateur
+  Given un artefact dont le script lit `document.cookie`, `parent.document` et appelle `fetch('/api/v1/me')`
+  When il s'exécute dans un navigateur
+  Then les trois échouent
+
+Scenario: tentative de sortie
+  Given un artefact qui change son `location`
+  When le second chargement survient
+  Then le message remplace l'`iframe`
+
+Tasks:
+  [ ] `ArtifactFrame.vue` et ses tests. Le Scenario « vrai navigateur » ne se prouve pas en jsdom : le vérifier dans un
+    navigateur avant de cocher.
+  [?] La politique n'interdit pas à l'`iframe` de naviguer elle-même : une requête peut partir avant que le
+    composant réagisse, et elle ne peut emporter que le contenu de l'artefact. La fermer demande un en-tête
+    `Content-Security-Policy: frame-src` sur la page de l'application : à décider avec son serveur.

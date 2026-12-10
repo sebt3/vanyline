@@ -36,6 +36,8 @@ Hors périmètre : l'édition visuelle à deux (`app#FR-9`, voir `Q-4`) ; le par
 
 ## Conception proposée
 
+- **Précision à la descente (2026-12-10) :** une seule ressource `artifacts` portant le nom de son groupe (`P-1`) ; l'agent
+  écrit par un module d'hôte `artifacts` et non par `resources`, pour ne pas ouvrir ce registre aux agents (`P-3`).
 - **P-1 - Stockés dans la base de l'application**, comme les tableaux (`app#DEC-8`) : deux ressources propriétaires
   (`artifact-groups`, `artifacts`), exposées en REST et MCP par miryad-core.
 - **P-2 - Affichage dans un `iframe sandbox="allow-scripts"` alimenté par `srcdoc`**, sans `allow-same-origin` : le document a

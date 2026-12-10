@@ -17,11 +17,12 @@ References:
 
 Exposes:
   @registre() -> `Result<WidgetRegistry, AppError>` — `WidgetRegistry::with_generic_types(TimeseriesLimits::default())`
-    plus les sept types de la table.
+    plus les huit types de la table.
 
 Structure:
   | nom         | écrans admis (contrôle de contexte) | schéma de `config`                      |
   |-------------|-------------------------------------|-----------------------------------------|
+  | artifacts   | `project/…`                         | `{"type":"object"}`                     |
   | chat        | tous                                | `{"type":"object"}`                     |
   | code-health | `sandbox/…`                         | `{"type":"object"}`                     |
   | dashboards  | `project/…`, `sandbox/…`            | `{"type":"object"}`                     |

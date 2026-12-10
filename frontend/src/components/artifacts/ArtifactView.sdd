@@ -1,0 +1,53 @@
+Spec: ArtifactView — parcourir et ouvrir les artefacts d'un projet
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Les écrans des artefacts (`dsd/app/artifacts.md#FR-2`, `P-4`) : la liste par groupes (aussi montée comme widget
+  `artifacts` du tableau de projet) et la page d'un artefact, route `/p/:projectName/a/:artifactId`.
+
+Owns:
+  ./ArtifactView.vue
+  ./ArtifactList.vue
+  ../dashboards/widgets/ArtifactsWidget.vue
+
+Can modify:
+  ../dashboards/widgetRegistry.ts
+
+Can read:
+  ./ArtifactFrame.sdd
+  ../../api/resourceClient.sdd
+  ../../router.sdd
+
+Exposes:
+  ArtifactList — prop `projectName` : les groupes (ordre alphabétique), leurs artefacts (plus récent d'abord).
+  ArtifactView — props `projectName`, `artifactId` : titre, zoom (+, −, ajuster), plein écran, renommer, supprimer
+    (confirmé), puis `ArtifactFrame`.
+  ArtifactsWidget — `config` `{}` : `ArtifactList` du projet de l'écran.
+
+Handles:
+  Données par `resourceClient` (`artifacts`, filtre `project_id`) ; la liste n'affiche aucun `html`.
+  États : vide (« demandez à l'assistant une maquette »), introuvable, erreur avec Réessayer.
+
+Must:
+  Rendre tout contenu d'artefact par `ArtifactFrame` et par lui seul.
+  Rester utilisable à 360 px.
+
+Scenario: parcourir et ouvrir
+  Given deux groupes
+  When la liste s'affiche et un artefact est choisi
+  Then les groupes sont nommés et sa page s'ouvre
+
+Scenario: zoom
+  Given un artefact ouvert
+  When l'utilisateur zoome
+  Then la valeur de `zoom` passée au cadre change
+
+Scenario: suppression confirmée
+  Given un artefact ouvert
+  When l'utilisateur supprime et confirme
+  Then `remove("artifacts", id)` et retour à la liste
+
+Tasks:
+  [ ] Les trois composants et leurs tests ; type `artifacts` au registre des widgets ; `artifacts` dans les
+    `ResourceName` de `resourceClient`.

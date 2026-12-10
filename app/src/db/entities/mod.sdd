@@ -68,3 +68,4 @@ Tasks:
   [ ] Spec de chaque entité enfant (colonnes, clé primaire, relations, correspondance
       avec les migrations) — en cours, une spec par fichier enfant.
   [ ] Toolsets personnels : `pub mod screen_toolsets;` (./screen_toolsets.sdd).
+  [ ] Artefacts : `pub mod artifacts;` (./artifacts.sdd).

@@ -694,3 +694,4 @@ Scenario: Démarrage sur base vide applique les migrations miryad-core avant cel
     `"VNL-DB-005"` et le code de sortie `1`
   [ ] Toolsets personnels (`./db/entities/screen_toolsets.sdd`) : monter la ressource `screen-toolsets` (REST,
     OpenAPI, registre MCP utilisateur) comme `app-settings` ; jamais dans le registre de ressources des sessions.
+  [ ] Artefacts : monter la ressource `artifacts` (REST, OpenAPI) ; jamais dans le registre de ressources des sessions.

@@ -15,7 +15,7 @@ Can read:
   /app/src/dashboards/registry.sdd
 
 Exposes:
-  `WIDGET_TYPES` : `bar`, `chat`, `code-health`, `dashboards`, `markdown`, `mermaid`, `pie`, `projects`, `runs`, `sandboxes`, `scripted`, `timeseries`,
+  `WIDGET_TYPES` : `artifacts`, `bar`, `chat`, `code-health`, `dashboards`, `markdown`, `mermaid`, `pie`, `projects`, `runs`, `sandboxes`, `scripted`, `timeseries`,
     `workflows` avec `{ component, needs: { project, sandbox }, source }` (mêmes valeurs que le registre de l'app).
   `lookup(type)` -> entrée ou `undefined` ; `canMount(type, ctx)` : faux quand le contexte exigé (projet, sandbox) manque.
 

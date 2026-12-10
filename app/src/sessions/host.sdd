@@ -73,7 +73,8 @@ Must:
     `H_project_<nom>` nomme `G_vanyline_resources` ; un `H_sandbox_<owner>_<nom>` nomme `G_vanyline_resources` et
     `G_vanyline_sandbox` (`./toolsets.sdd`). Le rôle `"sandbox"` du contexte sandbox est inchangé : il remplit la
     capacité dont le toolset dépend.
-  Nommer en plus `G_vanyline_ui` sur les deux (`dsd/app/ui-actions.md#P-2`).
+  Nommer en plus `G_vanyline_ui` sur les deux (`dsd/app/ui-actions.md#P-2`), puis `G_vanyline_artifacts`
+    (`dsd/app/artifacts.md#FR-3`).
   Ajouter ENSUITE les toolsets personnels (`dsd/app/sessions.md#FR-15`, `DEC-14`) : lire la ligne
     `vanyline_screen_toolsets` de l'APPELANT pour le type d'écran (`project` ou `sandbox`) et nommer chacun, dans
     l'ordre, s'il n'est pas déjà nommé et s'il a une version active parmi les toolsets privés de l'appelant ou ceux du
@@ -153,8 +154,8 @@ Scenario: une session assemblée voit le toolset personnel
 Scenario: les contextes d'écran nomment leurs toolsets
   Given un Project et une Sandbox à portée de l'appelant
   When @resolve_context sur leurs identifiants
-  Then le contexte du Project nomme exactement `G_vanyline_resources` et `G_vanyline_ui` ; celui de la Sandbox nomme
-    `G_vanyline_resources`, `G_vanyline_sandbox` et `G_vanyline_ui`
+  Then le contexte du Project nomme exactement `G_vanyline_resources`, `G_vanyline_ui` et `G_vanyline_artifacts` ;
+    celui de la Sandbox nomme ces trois et `G_vanyline_sandbox`
 
 Scenario: H_ jamais écrit
   Given une session `Config` ou un appel REST/MCP tentant d'enregistrer un contexte `H_…`

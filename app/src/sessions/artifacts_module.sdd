@@ -1,0 +1,59 @@
+Spec: Sessions Artifacts Module — le module d'hôte `artifacts`
+
+Platform: Rust/vanyline-app — miryad-core 0.5 (feature `lymaille`), rhai
+
+Purpose:
+  La façon dont un agent de projet ou de sandbox écrit et relit des artefacts (`dsd/app/artifacts.md#FR-3`).
+  Module d'hôte accessible par le seul toolset `G_vanyline_artifacts` (./toolsets.sdd). Il n'ouvre aucune autre
+  donnée aux agents.
+
+Owns:
+  ./artifacts_module.rs
+
+References:
+  /dsd/app/artifacts.md — `FR-1`, `FR-3`, `FR-5`
+  ../db/entities/artifacts.sdd — bornes
+  ./ui_module.sdd — même forme de module
+
+Exposes:
+  @ARTIFACTS_MODULE: `&str` = `"artifacts"`.
+  @ArtifactsModule — `HostModule`, accès `Authenticated`, fonctions à un argument map :
+    `list(#{ project })` -> `[#{ id, group, title, updated_at }]` ;
+    `read(#{ id })` -> `#{ id, project, group, title, html }` ;
+    `create(#{ project, group, title, html })` -> `#{ id }` ;
+    `update(#{ id, title?, group?, html? })` -> `#{ id }`.
+
+Raises:
+  Erreur rendue au script : `VNL-APP-ART-001` argument manquant ou inconnu ; `VNL-APP-ART-002` projet ou artefact
+    introuvable ou interdit, sans distinction ; `VNL-APP-ART-003` borne dépassée, suivie du code `VNL-ART-00N` ;
+    `VNL-APP-ART-004` panne de base.
+
+Must:
+  Agir sous l'identité de l'appelant et appliquer les mêmes bornes et contrôles que l'entité.
+
+Must not:
+  Supprimer un artefact (geste de l'utilisateur) ; journaliser un `html`.
+
+Depends on:
+  miryad-core (`lymaille::host_module`), `vynil-core`, @sea_orm, ../db/entities/artifacts.rs.
+
+Scenario: créer puis relire
+  Given un projet `web` de l'appelant
+  When `create` puis `list` puis `read`
+  Then l'artefact est listé sous son groupe et relu à l'identique
+
+Scenario: celui d'autrui
+  Given un projet et un artefact d'un autre utilisateur
+  When `list`, `read`, `create`, `update` sont appelés sur eux
+  Then `VNL-APP-ART-002` et rien n'est écrit
+
+Scenario: trop gros
+  Given un `html` de plus de 1 Mio
+  When `create`
+  Then `VNL-APP-ART-003`
+
+Tasks:
+  [ ] Tests d'abord, puis `artifacts_module.rs`.
+  [?] L'agent désigne le projet lui-même : il peut écrire dans un autre projet DU MÊME utilisateur que celui de la
+    session. Le restreindre au projet de la session demande que le module connaisse le contexte, que miryad-core ne
+    passe pas à un module d'hôte.

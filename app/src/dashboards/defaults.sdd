@@ -54,6 +54,7 @@ Must:
     actuels, que `AC-7` conserve.
   Faire lister au widget `workflows` du défaut sandbox les workflows du PROJET de la sandbox
     (la vue d'ensemble de sandbox connaît son projet ; `./registry.sdd` déclare ce besoin).
+  Ajouter à l'écran projet le widget `artifacts` (`id` `"w-artifacts"`, `dsd/app/artifacts.md#P-4`).
   Composer UNIQUEMENT des types `./registry.sdd::known()` (le test de cohérence est le
     garde-fou : une suppression de type du registre casse ce test, pas la production).
   Versionner le FICHIER, pas les lignes : une montée d'app fait évoluer les défauts sans

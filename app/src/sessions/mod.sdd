@@ -93,3 +93,4 @@ Tasks:
   [x] B6-B9 du chantier lymaille : code de montage — batteries validator vertes 2026-11-12.
   [ ] Actions d'interface (après la montée) : enregistrer @UiModule (./ui_module.sdd) dans les `host_modules` des
     dépendances du `SessionManager`.
+  [ ] Artefacts : enregistrer @ArtifactsModule (./artifacts_module.sdd) dans les `host_modules`.

@@ -1,0 +1,56 @@
+Spec: Artifacts Entity — les pages de planification d'un projet
+
+Platform: Rust/vanyline-app/sea-orm/miryad-core
+
+Purpose:
+  Entité de la table `vanyline_artifacts` : une page HTML autonome rattachée à un projet et rangée dans un groupe
+  nommé (`dsd/app/artifacts.md#FR-1`, `DEC-1`). Son contenu vient d'un LLM : l'application le stocke et ne
+  l'interprète jamais.
+
+Owns:
+  ./artifacts.rs
+
+References:
+  /dsd/app/artifacts.md — `FR-1`, `FR-3`, `FR-5`, `DEC-1`
+  ../../migration/m20261210_000002_create_vanyline_artifacts.sdd
+
+Exposes:
+  @Model — `utoipa::ToSchema` (nom `Artifact`) : `id`, `owner_id` (posé par miryad-core), `project_id: i32`,
+    `group: String`, `title: String`, `html: String`, `created_at`, `updated_at`.
+  `impl MiryadResource` : `resource_name() == "artifacts"`, lecture et écriture `AccessPolicy::OwnerOnly`, filtres
+    `project_id` et `group`, tri `title`, `updated_at`.
+
+Raises:
+  `HookError` (422) : `VNL-ART-001` groupe ou titre vide ou de plus de 200 octets ; `VNL-ART-002` `html` de plus de
+    1 Mio ; `VNL-ART-003` projet inconnu de l'appelant ; `VNL-ART-004` déjà 200 artefacts dans le projet ;
+    `VNL-ART-005` `project_id` modifié.
+
+Must:
+  Vérifier à la création que le projet est à l'appelant.
+  Poser `created_at` et `updated_at` côté serveur.
+
+Must not:
+  Transformer, nettoyer ou journaliser le `html` ; le servir comme page (il n'est rendu qu'en champ JSON).
+  Être enregistrée dans le registre de ressources des sessions (l'agent passe par `../../sessions/artifacts_module.sdd`).
+
+Depends on:
+  @sea_orm, miryad-core (`MiryadResource`), utoipa, ./projects.rs.
+
+Scenario: sur son projet seulement
+  Given un projet d'Ana et un projet de Bob
+  When Ana crée un artefact dans chacun
+  Then le premier est créé, le second refusé `VNL-ART-003`
+
+Scenario: bornes
+  Given un titre vide, un `html` de 1 Mio plus un octet, un 201e artefact
+  When chacun est écrit
+  Then `VNL-ART-001`, `VNL-ART-002`, `VNL-ART-004`
+
+Scenario: invisible d'autrui
+  Given un artefact d'Ana
+  When Bob le liste ou le lit par son identifiant
+  Then rien et 404
+
+Tasks:
+  [ ] Tests d'abord, puis `artifacts.rs` ; montage REST dans `../../main.sdd`. Après la montée 0.5.0.
+  [?] `FR-6` (garder les dix dernières versions) est un SHOULD non repris en v1 : à confirmer.

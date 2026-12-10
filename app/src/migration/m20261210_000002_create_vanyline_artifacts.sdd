@@ -1,0 +1,24 @@
+Spec: Migration — table `vanyline_artifacts`
+
+Platform: Rust/vanyline-app — sea-orm-migration
+
+Purpose:
+  Crée la table des artefacts (`../db/entities/artifacts.sdd`).
+
+Owns:
+  ./m20261210_000002_create_vanyline_artifacts.rs
+
+Must:
+  `up` crée `vanyline_artifacts` : `id` clé primaire auto-incrémentée, `owner_id` et `project_id` entiers non nuls,
+    `group` et `title` chaînes de 200 non nulles, `html` texte non nul, `created_at` et `updated_at` horodatés non
+    nuls ; clé étrangère `project_id` → `vanyline_projects.id` avec suppression en cascade ; index sur
+    (`owner_id`, `project_id`).
+  `down` supprime la table.
+
+Scenario: aller-retour
+  Given une base avec un projet et un artefact après `up`
+  When le projet est supprimé, puis `down`
+  Then l'artefact a disparu avec le projet, puis la table n'existe plus
+
+Tasks:
+  [ ] Test d'abord, puis la migration ; l'inscrire dans `./mod.sdd`.
