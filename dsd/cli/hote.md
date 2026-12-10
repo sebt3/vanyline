@@ -113,6 +113,17 @@ passe par des traits que l'hôte implémente. `sandbox#BR-1` : seul le jeton d'O
     - **Source:** `agent-sessions/session#FR-4` (un tour actif par session, au sein d'un processus seulement)
     - **Rationale:** lymaille ne garantit pas l'exclusion entre processus ; la dernière écriture gagnerait sinon en silence.
 
+- **FR-11 - MUST:** Avec `--sandbox`, le contexte dérivé nomme le toolset de la sandbox livré avec la CLI, qui est le seul
+  accès de l'agent et d'un script à la sandbox (`lymaille` 0.7 : une capacité n'est jamais présentée sans toolset). Son
+  module s'appelle `sandbox` : un script écrit pour la version précédente reste valide. Sans `--sandbox`, le contexte ne
+  nomme aucun toolset.
+    - **Source:** `app/sessions#DEC-12`, `DEC-13` ; user instruction, 2026-12-10
+    - **Verified by:** `AC-6`
+
+- **FR-12 - MUST:** Le toolset livré n'est remplacé par aucun fichier du niveau partagé ni du niveau utilisateur.
+    - **Source:** ASSUMPTION : journal de nuit N4, à confirmer
+    - **Verified by:** `AC-6`
+
 ## Sécurité
 
 Les fichiers du niveau partagé sont écrits par des agents de moindre confiance que ceux du niveau utilisateur et circulent
@@ -201,6 +212,8 @@ Les conversations existantes de `store.rs` ne sont pas reprises : leur format d�
 - **AC-4:** `--context <projet> --sandbox <nom>` produit un ToolsetContext dont les paramètres viennent du projet, de la
   branche et du namespace, et dont le rôle « sandbox » est lié au bon Service.
 - **AC-5:** Une session plus longue que la validité du jeton d'Owner continue de joindre la sandbox.
+- **AC-6:** Avec `--sandbox`, un script appelle `sandbox::read_file` et atteint la sandbox ; un fichier `toolsets/sandbox/`
+  dans `.vanyline/` ne change rien ; sans `--sandbox`, `sandbox::` n'existe pas.
 
 ## Risques
 

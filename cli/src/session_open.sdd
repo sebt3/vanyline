@@ -1,6 +1,6 @@
 Spec: Session open — ouverture et reprise d'une session lymaille
 
-Platform: Rust/vanyline-cli — lymaille 0.3
+Platform: Rust/vanyline-cli — lymaille 0.7
 
 Purpose:
   Le chemin commun à `chat` et `run` pour obtenir une session prête à conduire un tour : résout les
@@ -47,6 +47,12 @@ Handles:
     de l'agent s'il en a un, sinon le profil nommé `default` (même convention qu'`app`) ; aucun profil
     utilisable : `OpenError::Unknown` (VNL-CLI-SES-001) qui nomme le profil attendu. Un profil de
     production doit définir la taille de contexte (lymaille refuse sans). Profil inconnu : `OpenError::Unknown`.
+  Accès à la sandbox (2026-12-10, `lymaille` 0.7, `hote#FR-11`) : le module MCP de la sandbox n'est plus présenté au
+    moteur ; il entre au registre `Capabilities` sous le nom `sandbox`. Le moteur reçoit la `Presentation` que rend
+    `assemble` des toolsets nommés par le contexte dérivé sur ce registre. Un toolset omis par l'assemblage fait
+    échouer l'ouverture (`OpenError::Sandbox`, `VNL-CLI-SES-003`, qui nomme le toolset et la raison) : une session
+    sans l'outil demandé ne démarre pas. Cette construction (registre puis présentation) reste l'unique fonction
+    partagée avec `script` (`./script.sdd`).
   Les relais `fs` et `shell` de lymaille restent désactivés : toute action sur le code passe par le
     MCP de la sandbox (`dsd/cli.md#DEC-2`).
   Aucune approbation de commande en session (`chat#FR-10`).
@@ -79,11 +85,25 @@ Scenario: identifiant d'un autre contexte
   When @open avec `Id` sur le contexte A
   Then `OpenError::Unknown`
 
+Scenario: la session agit sur la sandbox par le toolset
+  Given un contexte avec sandbox, un connecteur MCP simulé et un fournisseur scripté qui appelle
+    `sandbox::read_file(#{path: "a"})`
+  When un tour est conduit
+  Then le connecteur reçoit `read_file` avec ce chemin
+
+Scenario: sans sandbox, aucun accès
+  Given un contexte sans sandbox
+  When le même appel est tenté
+  Then le script échoue, `sandbox` n'existe pas, aucun appel MCP
+
 Scenario: cluster injoignable
   Given aucun kubeconfig joignable
   When @open
   Then `OpenError::Cluster` (`VNL-K8S-001`), aucun verrou conservé
 
 Tasks:
+  [ ] Montée lymaille 0.7 (2026-12-10) : tests des deux Scenario ci-dessus, puis remplacer `Grants`/`GrantedModule`
+    (disparus) par `Capabilities` + `assemble`. L'essai de montée n'a mesuré que les deux premières erreurs de
+    compilation de la CLI : en attendre d'autres derrière.
   [x] `session_open.rs` et ses tests (hôte simulé par les seams des stores ; cluster simulé).
   [x] Décidé 2026-11-17 : compaction par le fournisseur d'inférence (`./summarizer.sdd`) ; le refus explicite de départ (`RefusingSummarizer`, VNL-CLI-SES-004) est remplacé (tâche de `./summarizer.sdd`).

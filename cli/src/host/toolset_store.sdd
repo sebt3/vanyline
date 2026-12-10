@@ -1,6 +1,6 @@
 Spec: Toolset store — toolsets actifs et brouillons en répertoires
 
-Platform: Rust/vanyline-cli — lymaille 0.3 (`ToolsetStore`, `DraftStore`)
+Platform: Rust/vanyline-cli — lymaille 0.7 (`ToolsetStore`, `DraftStore`)
 
 Purpose:
   Implémente `ToolsetStore` et `DraftStore` : un toolset s'écrit en répertoire lisible et
@@ -31,6 +31,12 @@ Handles:
     rend actif un brouillon : il valide le toolset (validation de lymaille), copie le répertoire
     de `toolsets-drafts/` vers `toolsets/`, puis supprime le brouillon.
   Lecture en couches comme ./catalog_store.sdd (partagé d'abord).
+  Toolset LIVRÉ avec la CLI (2026-12-10, `hote#FR-11`, `FR-12`) : @shipped_toolset construit le toolset `sandbox`
+    (dépendance, source, version et description de `vanyline_lib::sandbox_toolset`). La lecture active du nom
+    `sandbox` le rend TOUJOURS, quoi que contiennent les niveaux partagé et utilisateur ; un répertoire
+    `toolsets/sandbox/` est ignoré avec un avertissement `tracing` qui le nomme. La liste des toolsets actifs le
+    comporte une fois. `put_draft` et @promote refusent le nom `sandbox` (@HostError::Invalid). Contrairement à
+    l'agent livré, il n'est pas surchargeable : le workspace ne change pas ce que fait un module accordé.
   Brouillons de type de contexte (`put_type_draft`, …) : un fichier `toolsets-drafts/<nom>.type.yaml`
     (aucune collision avec les répertoires de toolsets, dont les noms sont des identifiants sans point).
   `put_draft` et `delete_draft` n'opèrent qu'au niveau utilisateur : un brouillon du niveau partagé est
@@ -77,6 +83,12 @@ Scenario: brouillon invalide
   When @promote
   Then @HostError::Invalid, l'actif inchangé
 
+Scenario: le toolset livré ne se remplace pas
+  Given un répertoire `toolsets/sandbox/` au niveau partagé, dont le module diffère du toolset livré
+  When le toolset actif `sandbox` est lu, puis `put_draft` et @promote reçoivent ce nom
+  Then la lecture rend le toolset livré ; les deux écritures sont refusées
+
 Tasks:
+  [ ] Montée lymaille 0.7 (2026-12-10) : test du Scenario « le toolset livré ne se remplace pas », puis @shipped_toolset.
   [x] `toolset_store.rs` et ses tests.
   [x] Décidé 2026-11-17 : brouillons dans le répertoire frère `toolsets-drafts/<nom>/`.

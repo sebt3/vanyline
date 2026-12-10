@@ -14,6 +14,7 @@ Owns:
 References:
   ../../../dsd/app/sessions.md — `FR-5`, `FR-6`, `FR-7`, `DEC-6`, `DEC-7`, `AC-4`, `AC-5`.
   ./host.sdd — les identifiants `H_` que la table écran → agent nomme sans les stocker.
+  ./toolsets.sdd — les toolsets publiés avec le catalogue et nommés par ses contextes.
 
 Must:
   Publier au démarrage, de façon idempotente, le catalogue par défaut (`FR-6`) par le chemin
@@ -49,6 +50,10 @@ Must:
     `scripts-hote#DEC-2`). Pour `G_config` le droit vide est sans conséquence : un script ne
     s'exécute jamais dans un contexte de configuration. L'app n'enregistre aucun module d'hôte ni
     aucune entité lisible par les scripts.
+  Publier les toolsets (`./toolsets.sdd`, @publier_toolsets) AVANT les contextes, et faire nommer
+    `G_vanyline_resources` par les contextes `G_home` et `G_config` (2026-12-10, `FR-13`, `DEC-12`). Aucun des deux ne
+    nomme `G_vanyline_sandbox`. Un contexte publié sans toolset par une version antérieure et non modifié est mis à
+    jour par la règle de version de @ensure_catalog_context.
   Ne jamais remplacer une définition créée ou modifiée par un administrateur sous le même nom
     (`FR-6`) : c'est la garantie de @ensure_* ci-dessus, vérifiée par Scenario.
   Porter la table de correspondance (constante, compilée) écran → agent pour les contextes `H_` :
@@ -104,6 +109,16 @@ Scenario: le catalogue suit la montée de version
   Then les lignes sont mises à jour et portent la version courante ; une ligne modifiée par un
     administrateur depuis sa publication reste intacte
 
+Scenario: les contextes d'écran nomment leur toolset
+  Given une base vide puis @ensure_catalog
+  When les contextes `G_home` et `G_config` sont lus
+  Then chacun nomme exactement le toolset `G_vanyline_resources`
+
+Scenario: un catalogue d'avant la montée reçoit ses toolsets
+  Given des contextes `G_home` et `G_config` publiés par `vanyline` en version inférieure, sans toolset, non modifiés
+  When @ensure_catalog s'exécute
+  Then les deux nomment `G_vanyline_resources`
+
 Scenario: ouverture selon l'écran (`AC-4`)
   Given quatre ouvertures depuis écran accueil, projet, sandbox et configuration
   When aucune ne nomme d'agent
@@ -112,6 +127,8 @@ Scenario: ouverture selon l'écran (`AC-4`)
     `H_` avec `G_vanyline_project` / `G_vanyline_sandbox`
 
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : tests des deux Scenario de toolsets, puis publication des toolsets et
+    `with_toolset` sur les contextes publiés.
   [x] Lot 2 (#70) : publier les types `G_project` et `G_sandbox` ; adapter le test des
     `script_grants` des types (quatre types) ; l'hôte les lit (`./host.sdd`).
   [x] Lot 1 du retrait des contournements (2026-11-16, miryad-core 0.4.0, tickets #73, #74,

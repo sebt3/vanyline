@@ -71,9 +71,11 @@ Hors périmètre :
 
 ## Hypothèses, contraintes et dépendances
 
-- **CON-1:** `miryad-core` ≥ 0.3.1, features `lymaille` et `matrix` (hors défaut) ; `vynil-core` ≥ 0.9.1 et `lymaille` 0.2.1 en
-  découlent. La version 0.3.0 ne compile pas avec `vynil-core` 0.9.1 et ne doit pas être visée.
-    - **Source:** `CHANGELOG.md` de miryad-core, 0.3.1
+- **CON-1:** `miryad-core` ≥ 0.5.0, features `lymaille`, `matrix` et `dashboards` (hors défaut) ; `lymaille` 0.7 et `vynil-core`
+  ≥ 0.10.1 en découlent. Depuis `lymaille` 0.4, une définition d'agent ne porte plus aucun droit et une capacité (module hôte,
+  rôle MCP) n'est jamais présentée à un LLM : seul un toolset du contexte qui la déclare en dépendance y donne accès
+  (`miryad-core/lymaille#DEC-32`). La montée ne se défait pas une fois déployée (format d'état des sessions).
+    - **Source:** `CHANGELOG.md` de miryad-core, 0.5.0 ; essai de montée du 2026-12-10 (`docs/chantier-miryad-0.5.md`)
 - **CON-2:** Les migrations `miryad_lymaille_*` et celles de Matrix sont livrées par le `Migrator` de miryad-core, avec sa
   table de suivi propre (`seaql_migrations_miryad_core`) ; `app` les applique par l'appel existant à
   `miryad_core::migration::Migrator::up` et n'écrit aucune migration `vanyline_*` pour elles.
@@ -82,9 +84,9 @@ Hors périmètre :
   n'est protégé qu'au sein du processus.
     - **Source:** `miryad-core#DEC-24` ; user instruction, 2026-11-12 (solde `app#OI-4`)
 - **CON-4:** Les événements `Host` ne sont pas rejoués ; l'historique d'une session (messages, résumés d'appels d'outil)
-  se relit par une route dédiée, avec `at` égal à l'instant de création de la session pour tous les éléments
-  (limite amont de lymaille 0.2.x).
-    - **Source:** `miryad-core#DEC-30` ; user instruction, 2026-11-12
+  se relit par une route dédiée. Depuis miryad-core 0.5.0, chaque élément est daté de l'instant de son message ; une session
+  écrite avant la montée se relit avec la date de sa création.
+    - **Source:** `miryad-core#DEC-30` ; `CHANGELOG.md` de miryad-core, 0.5.0
 - **CON-5:** Les sessions sont servies en REST + SSE sous `/api/v1/lymaille`, exemptées de la parité des ressources ; le
   `forward` de jeton exige un client Bearer et n'est pas utilisé par vanyline (l'hôte fournit les jetons, `DEC-2`).
     - **Source:** `miryad-core#DEC-25` ; user instruction, 2026-11-12
@@ -148,7 +150,7 @@ Hors périmètre :
     - **Verified by:** `AC-6`
 
 - **FR-10 - MUST:** Le frontend lit l'historique d'une session par la route dédiée puis s'abonne au SSE ; il n'attend aucun
-  rejeu de flux et n'affiche pas d'horodatage par message tant que `CON-4` s'applique.
+  rejeu de flux. L'horodatage par message peut s'afficher depuis `CON-4` amendé ; il reste facultatif.
     - **Source:** `miryad-core#DEC-30`, `CON-4`
     - **Verified by:** `AC-7`
 
@@ -162,6 +164,16 @@ Hors périmètre :
   miryad-core gardent leur `MRD-LYMAILLE-NNN`, sans réécriture.
     - **Source:** convention du projet (identifiant unique par erreur)
     - **Verified by:** `AC-1`
+
+- **FR-13 - MUST:** `app` publie au catalogue les toolsets par lesquels ses agents agissent, et chaque contexte d'écran les
+  nomme (`DEC-12`). Un agent n'a aucun autre accès à une capacité.
+    - **Source:** `CON-1` ; user instruction, 2026-12-10 (parité avec la 0.4)
+    - **Verified by:** `AC-9`
+
+- **FR-14 - MUST:** Le toolset de la sandbox expose chacun des outils du serveur MCP de la sandbox. Un outil ajouté à la
+  sandbox sans être exposé fait échouer la batterie de tests.
+    - **Source:** user instruction, 2026-12-10 (parité) ; `DEC-13`
+    - **Verified by:** `AC-10`
 
 ## Sécurité
 
@@ -258,9 +270,38 @@ Hors périmètre :
       (CLI, outils) relèvent de `dsd/cli/hote.md`, hors de cette Solution.
     - **Source:** user instruction, 2026-11-12
 
+- **DEC-12 - Deux toolsets de catalogue, parité avec la 0.4** (2026-12-10)
+    - **Context:** en 0.4, miryad-core donnait directement au moteur le module `resources` et les modules des rôles MCP liés.
+      En 0.5, sans toolset, les agents n'ont plus aucun outil, sans qu'aucun test ne le signale.
+    - **Decision:** deux toolsets du catalogue, publiés au démarrage comme les agents :
+
+      | Contexte d'écran | `G_vanyline_resources` | `G_vanyline_sandbox` |
+      |---|---|---|
+      | `G_home` | oui | non |
+      | `G_config` | oui | non |
+      | `H_project_<nom>` | oui | non |
+      | `H_sandbox_<owner>_<nom>` | oui | oui |
+
+    - **Alternatives:** droits resserrés par écran ; plusieurs toolsets métier avec leurs skills. Écartées pour ne pas mêler
+      une conception de droits à la montée.
+    - **Consequences:** les fonctions appelées par le LLM sont préfixées du nom du toolset. Le registre de ressources des
+      sessions est vide à ce jour : `G_vanyline_resources` n'expose aucune entité ; en ouvrir est une décision distincte.
+    - **Source:** user instruction, 2026-12-10
+
+- **DEC-13 - Un toolset enrobe, fonction par fonction** (2026-12-10)
+    - **Context:** un toolset est un module Rhai ; les modules qu'il importe ne sont pas réexportés (`lymaille`,
+      `toolsets/assemble`).
+    - **Decision:** le source du toolset de la sandbox déclare une fonction par outil MCP, documentée, qui transmet son
+      argument. Il vit dans `vanyline-lib`, partagé par `app` et la CLI (`cli/hote`).
+    - **Consequences:** ajouter un outil à la sandbox demande d'ajouter son enrobage (`FR-14`).
+    - **Source:** ASSUMPTION : choix du 2026-12-10, journal de nuit N2
+
 ## Réalisation SpecDD
 
-Specs à créer ou à amender (une spec par fichier, aucune écrite à ce jour) :
+Montée 0.5.0 (2026-12-10) : `app/src/sessions/toolsets.sdd` (neuve), `lib/src/sandbox_toolset.sdd` (neuve),
+`app/src/sessions/{catalog,host,mod}.sdd`, `app/src/workflow/runtime.sdd`, `app/src/main.sdd`, `lib/src/lib.sdd`.
+
+Specs du chantier initial :
 
 - `app/src/sessions/mod.sdd` : montage (features, état miryad-core, routes `/api/v1/lymaille`) — `FR-1`, `FR-12`, `CON-1`, `CON-2`.
 - `app/src/sessions/host.sdd` : `LymailleHost` — `FR-2` à `FR-4`, `DEC-2`, `DEC-3`.
@@ -284,6 +325,10 @@ Specs à créer ou à amender (une spec par fichier, aucune écrite à ce jour) 
   refusé ; recharger la page ne perd aucun effet persistant.
 - **AC-7:** Le frontend affiche une session reprise à partir de l'historique puis du SSE, sans horodatage par message.
 - **AC-8:** Un step `subagent` de 40 minutes n'est pas interrompu par le plafond configuré.
+- **AC-9:** Sur une session réellement assemblée de chaque écran, l'agent appelle une fonction de `G_vanyline_resources` ; sur
+  celle d'une sandbox seulement il appelle une fonction de `G_vanyline_sandbox`, qui atteint le serveur MCP.
+- **AC-10:** Chaque nom rendu par `tools/list` de la sandbox a une fonction de même nom dans le toolset de la sandbox, et
+  inversement.
 
 ## Open Issues
 

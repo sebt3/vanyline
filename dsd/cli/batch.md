@@ -147,6 +147,11 @@ sortie. À retirer ou réduire : la partie one-shot de `SpecDD /cli/src/chat.sdd
 sont à prévenir. `-m` désigne un profil de modèle de lymaille (**ASSUMPTION** : à confirmer à l'écriture de la spec). Les
 timeouts cessent d'être portés par `VNL-CLI-001` mais par le code de sortie 3.
 
+## Montée lymaille 0.7 (2026-12-10)
+
+Un script reçoit le toolset de la sandbox comme une session (`cli/hote#FR-11`, `cli#BR-3`) : le module s'appelle
+toujours `sandbox`, les scripts existants ne changent pas.
+
 ## Acceptation et vérification
 
 - **AC-1:** `run -` avec un message sur l'entrée standard exécute un tour, écrit la réponse sur la sortie standard et

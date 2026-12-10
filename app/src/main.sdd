@@ -439,12 +439,12 @@ Depends on:
     d'accès portés par miryad-core, `miryad-core#DEC-14`). Leurs @Model dérivent
     @utoipa::ToSchema depuis miryad-core 0.4.0 (ticket #79) : @resource_openapi
     s'applique à elles comme aux entités de l'app.
-  Crate externe `miryad-core` v0.4.0 (hors workspace, source absente du dépôt) —
+  Crate externe `miryad-core` v0.5.0 (hors workspace, source absente du dépôt) —
     @MiryadAuthState, @OidcClient, @auth_router, @resource_router, @resource_openapi,
     @swagger_ui_router, @miryad_core::migration::Migrator : surface subie, non specée
     (règle de `../../vanyline.sdd` : on spécifie notre usage de ce crate, pas le crate).
   ../Cargo.toml — nom du binaire `vanyline-app`, features structurantes : de
-    miryad-core `swagger-ui`, `workflow`, `mcp`, `lymaille`, `matrix` (version `0.4.0`,
+    miryad-core `swagger-ui`, `workflow`, `mcp`, `lymaille`, `matrix`, `dashboards` (version `0.5.0`,
     `default-features = false`) ; feature `k8s` de vanyline-lib, `rustls`/`ring`,
     tower-http `fs`.
   ../../docs/architecture.md — sections « Backend web » (montée miryad-core, tables,
@@ -516,10 +516,9 @@ Tasks:
     openapi_spec : model_profiles avant toolsets/skills) — SOLDÉ en C3 du chantier lymaille
     (2026-11-12) : les deux listes sont désormais IDENTIQUES (liste unique d'Exposes).
   [x] OpenAPI des ressources lymaille : fragments manuels retirés, @resource_openapi sur les douze (ticket #79, miryad-core 0.4.0).
-  [?] Collision de noms de schéma OpenAPI : les dix `Model` de `lymaille::definitions` dérivent
-    `ToSchema` sans `#[schema(as = …)]`, donc le document ne porte qu'un `Model`/`PagedModel`
-    pour dix ressources (miryad-core 0.4.0). À remonter en ticket amont (nom de schéma par
-    définition) ; sans effet sur les chemins ni sur le fonctionnement.
+  [ ] Montée 0.5.0 (2026-12-10) : miryad-core nomme désormais les schémas par définition (constaté à l'essai : le test
+    `openapi_spec_exposes_all_twelve_resources_without_duplicate_security_scheme` échoue sur la seule assertion qui
+    attend un schéma `Model`). Retirer cette assertion et le commentaire sur le télescopage.
   [ ] Aucun test n'existe pour la séquence de démarrage, les codes de sortie ni
     l'assemblage : seul @openapi_spec est testé (`openapi_spec_exposes_all_six_resources_without_duplicate_security_scheme`).
     Les Scenarios process (exit 1 + ID `VNL-*`) demandent un harnais d'intégration lançant
@@ -643,8 +642,7 @@ Scenario: openapi_spec fusionne douze ressources avec un seul schéma de sécuri
     And aucun chemin `llm-providers`, `mcp-servers`, `model-profiles`, `toolsets`,
     `skills` ni `agents` nu n'apparaît (retrait C3 du chantier lymaille)
     And les composants `schemas` du document sont exactement l'union des `schemas` des douze
-    fragments @resource_openapi (les dix `Model` lymaille partagent le nom de schéma `Model`
-    et `PagedModel` — voir le `[?]` des Tasks)
+    fragments @resource_openapi (miryad-core 0.5.0 : aucun schéma nommé `Model` n'est plus attendu)
     And `info.title` vaut `"vanyline"` et `info.version` la version du crate
     And `components.security_schemes` compte exactement 1 entrée (Bearer dédoublonné)
     And la sécurité globale du document compte exactement 1 entrée

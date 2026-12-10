@@ -69,6 +69,11 @@ Must:
     structure reste opaque ; le renouvellement suit le cache de @owner_token tel quel (`FR-4`,
     `DEC-11`).
 
+  Faire nommer ses toolsets à chaque contexte rendu par @resolve_context (2026-12-10, `FR-13`, `DEC-12`) : un
+    `H_project_<nom>` nomme `G_vanyline_resources` ; un `H_sandbox_<owner>_<nom>` nomme `G_vanyline_resources` et
+    `G_vanyline_sandbox` (`./toolsets.sdd`). Le rôle `"sandbox"` du contexte sandbox est inchangé : il remplit la
+    capacité dont le toolset dépend.
+
 Must not:
   Créer un second client Kubernetes ou un second cache de jeton pour les sessions (`DEC-3`).
   Mettre en cache l'@McpGrant ou son URL entre deux appels d'outil.
@@ -83,7 +88,7 @@ Depends on:
   vanyline-lib (feature `k8s`) — @VnlK8sClient.
   sea-orm — relecture de `vanyline_owner_links`, de `vanyline_app_settings` et des entités Project/Sandbox côté hôte.
   ../db/entities/app_settings.sdd — le réglage `default_profile`.
-  `lymaille` 0.3 — @ToolsetContext (retour de @resolve_context).
+  `lymaille` 0.7 — @ToolsetContext (retour de @resolve_context).
   `zeroize` — @Zeroizing du jeton dans @McpGrant.
 
 Handles:
@@ -123,12 +128,19 @@ Scenario: hors portée et inconnu indiscernables (`AC-3`)
   When @resolve_context sur son identifiant `H_` par l'appelant
   Then @None — même réponse que pour un projet inexistant
 
+Scenario: les contextes d'écran nomment leurs toolsets
+  Given un Project et une Sandbox à portée de l'appelant
+  When @resolve_context sur leurs identifiants
+  Then le contexte du Project nomme exactement `G_vanyline_resources` ; celui de la Sandbox nomme
+    `G_vanyline_resources` et `G_vanyline_sandbox`
+
 Scenario: H_ jamais écrit
   Given une session `Config` ou un appel REST/MCP tentant d'enregistrer un contexte `H_…`
   When miryad-core applique ses règles d'écriture
   Then l'écriture est refusée — l'app ne propose aucun chemin d'écriture pour les `H_`
 
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : test du Scenario des toolsets, puis `with_toolset` dans les deux contextes `H_`.
   [x] Lot 2 du retrait des contournements (tickets #70 et #82) : @script_grants ci-dessus et
     son Scenario ; @forward_token reste le défaut du trait (`None`) tant que l'app ne détient
     pas de jeton utilisateur hors session (`dsd/app/widgets.md#OI-4`).

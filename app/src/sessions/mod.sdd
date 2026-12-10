@@ -27,10 +27,10 @@ Must:
   Monter les routes de conversation servies par miryad-core (`conversations_router`) sous
     `/api/v1/lymaille` et nulle part ailleurs — l'app n'ajoute aucune route de conversation
     propre et ne proxy pas le SSE.
-  Dépendre de `miryad-core >= 0.4.0` avec les features `lymaille` et `matrix` activées
-    (`CON-1`) ; aucune version antérieure ne doit être résolue (0.3.0 ne compile pas avec
-    `vynil-core` 0.9.1 ; 0.3.1 n'offre ni profil par défaut fourni par l'hôte, ni publication
-    système du catalogue, ni `script_grants` des contextes `H_…`). La feature `matrix` n'est montée nulle part :
+  Dépendre de `miryad-core >= 0.5.0` avec les features `lymaille`, `matrix` et `dashboards` activées
+    (`CON-1`, 2026-12-10), de `lymaille` 0.7 et de `vynil-core` >= 0.10.1. La délégation interactive
+    (`AssembleDeps::delegation`) et la recherche sémantique (feature `embedding`) ne sont pas câblées.
+    La feature `matrix` n'est montée nulle part :
     ses migrations seules sont appliquées, aucun pont Matrix configuré (`DEC-10`).
   Appliquer les migrations par la paire existante de ./../main.rs (`miryad_core::migration::Migrator::up`
     puis `crate::migration::Migrator::up`) — les tables `miryad_lymaille_*` viennent de
@@ -70,7 +70,18 @@ Scenario: routes sous lymaille et pas ailleurs
   When le routage complet est énuméré
   Then les routes de conversation n'existent que sous `/api/v1/lymaille`
 
+Scenario: chaque écran agit par ses toolsets (`AC-9`)
+  Given le catalogue publié, un utilisateur lié à un Owner, un Project et une Sandbox à sa portée, un serveur MCP
+    factice pour la sandbox et un fournisseur d'inférence scripté
+  When une session est assemblée sur `G_home`, sur le `H_` du projet puis sur le `H_` de la sandbox, et que le
+    fournisseur appelle `G_vanyline_resources::describe()` puis `G_vanyline_sandbox::read_file(#{path: "a"})`
+  Then `describe` répond sur les trois ; `read_file` n'atteint le serveur MCP factice que sur la session de la
+    sandbox, et n'existe pas sur les deux autres ; aucune des trois n'a d'avis « toolset omitted »
+
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : bump des dépendances, compilation, puis test du Scenario `AC-9` (le premier qui
+    assemble une vraie session : sans lui des agents sans aucun outil passent la batterie au vert). Dépend de
+    `./toolsets.sdd`, `./catalog.sdd`, `./host.sdd`.
   [x] Bump miryad-core 0.4.0 / lymaille 0.3 (2026-11-16) : `ManagerDeps` gagne `turn_lock`
     (laissé absent, mono-réplique) ; les contournements des tickets livrés (#70 à #82) se retirent
     dans les specs concernées, pas ici.

@@ -118,6 +118,9 @@ Raises:
   ./../../main.rs (exit(1)) — cf. ./main.sdd `Raises`.
 
 Tasks:
+  [ ] Montée 0.5.0 (2026-12-10) : champ `upstream` de `SubagentDeps` à sa valeur par défaut (aucun client amont :
+    ni `prometheus`, ni `loki`, ni `feeds`) ; les littéraux de test de `StepDefinition` ici
+    et dans `./run_context.rs` gagnent `when`, `run_if_skipped`, `exports`, `on_failure` à leur valeur par défaut.
   [ ] `runtime.rs` : @WorkflowRuntime::trigger passe `Some("app")` à `trigger_run` (`None`
     jusqu'ici) ; un test vérifie la valeur transmise.
   [x] DÉCIDÉ 2026-10-14 (revue + arbitrage Sébastien) : FAIL-FAST (exit 1, `VNL-WF-001`) quand la config d'engagement est partielle ou non dérivable ; silence seulement si AUCUNE variable n'est posée.

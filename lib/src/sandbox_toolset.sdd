@@ -1,0 +1,61 @@
+Spec: Sandbox toolset — source Rhai du toolset de la sandbox
+
+Platform: Rust/vanyline-lib
+
+Purpose:
+  Le texte du toolset par lequel un agent `lymaille` agit sur une sandbox, partagé par `app` et par la CLI
+  (`dsd/app/sessions.md#DEC-13`, `dsd/cli/hote.md#FR-11`). Depuis `lymaille` 0.7, le module MCP de la sandbox
+  n'est jamais présenté à un LLM : il n'est que la dépendance `sandbox` d'un toolset, dont les fonctions
+  l'enrobent une à une. Ce module ne porte que du texte et des constantes : aucune dépendance à `lymaille`,
+  chaque hôte construit son `Toolset` sous son propre nom.
+
+Owns:
+  ./sandbox_toolset.rs
+  ./sandbox_toolset.rhai
+
+Can modify:
+  ../../sandbox/Cargo.toml — dev-dependency `vanyline-lib`, pour le test de correspondance
+  ../../sandbox/tests/toolset.rs
+
+References:
+  /dsd/app/sessions.md — `FR-14`, `DEC-12`, `DEC-13`, `AC-10`
+  /dsd/cli/hote.md — `FR-11`
+  /sandbox/src/mcp.sdd — l'inventaire `tools/list` (17 outils)
+
+Exposes:
+  @SANDBOX_DEPENDENCY: `&str` = `"sandbox"` — nom de la capacité (le rôle MCP) que le toolset déclare en dépendance.
+  @SANDBOX_TOOLSET_VERSION: `&str` — semver du contrat des fonctions exposées, `"1.0.0"`.
+  @SANDBOX_TOOLSET_DESCRIPTION: `&str`, non blanche.
+  @SANDBOX_TOOLSET_SOURCE: `&str` — `include_str!` de ./sandbox_toolset.rhai.
+
+Must:
+  Compiler sans la feature `k8s` (module non gardé).
+  Le source importe la dépendance (`import "sandbox" as sandbox;`) et déclare exactement une fonction par outil de
+    `tools/list` de la sandbox, de même nom : `read_file`, `write_file`, `edit_file`, `delete_file`,
+    `list_directory`, `find_files`, `search`, `execute_command`, `lsp_diagnostics`, `lsp_definition`,
+    `lsp_references`, `lsp_rename`, `lsp_document_symbols`, `lsp_workspace_symbols`, `inspect_symbol`,
+    `edit_and_check`, `code_health`.
+  Chaque fonction prend un seul argument, une map, qu'elle transmet sans le transformer à la fonction de même nom
+    de la dépendance, et rend sa valeur telle quelle ; une erreur de l'appel remonte inchangée.
+  Chaque fonction est précédée d'un commentaire de documentation `///` qui dit ce qu'elle fait, nomme les champs
+    attendus (requis puis optionnels) et donne un exemple d'appel : le LLM ne voit plus le schéma d'entrée du
+    serveur MCP à travers l'enrobage.
+
+Must not:
+  Ajouter une fonction composite, un défaut d'argument ou une validation : la sandbox valide.
+  Porter un nom de toolset : il appartient à l'hôte (`G_vanyline_sandbox` dans `app`, `sandbox` dans la CLI).
+
+Scenario: chaque outil de la sandbox est enrobé (`AC-10`)
+  Given le résultat de `tools/list` du serveur MCP de la sandbox
+  When ses noms sont comparés aux fonctions déclarées par @SANDBOX_TOOLSET_SOURCE
+  Then les deux ensembles sont égaux (test dans `sandbox/tests/toolset.rs`)
+
+Scenario: le source s'assemble sur la dépendance
+  Given un module factice enregistré sous `sandbox` qui rend le nom et l'argument de chaque appel
+  When le source est évalué avec ce module et `read_file(#{path: "a"})` appelée
+  Then le factice reçoit `read_file` avec `#{path: "a"}` et sa valeur est rendue telle quelle
+
+Tasks:
+  [ ] Tests d'abord, puis `sandbox_toolset.{rs,rhai}` et le test de correspondance.
+  [?] Les commentaires `///` d'une fonction de script sont-ils rendus par l'introspection d'un toolset assemblé par
+      `lymaille` 0.7 ? À établir avant le source ; sinon la documentation doit passer par un skill du toolset.

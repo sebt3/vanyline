@@ -1,6 +1,6 @@
 Spec: Context derive — ToolsetContext éphémère depuis le cluster
 
-Platform: Rust/vanyline-cli — lymaille 0.3, vanyline-lib (feature `k8s`), vanyline-crds
+Platform: Rust/vanyline-cli — lymaille 0.7, vanyline-lib (feature `k8s`), vanyline-crds
 
 Purpose:
   À l'ouverture d'une session sur `--context <projet> [--sandbox <nom>]`, lit les CR Project et
@@ -42,6 +42,8 @@ Handles:
   Le rôle « sandbox » est lié à l'URL MCP du Service de la sandbox (`sandbox_mcp_url` de la lib) ;
     l'authentification de chaque appel est ./owner_auth.sdd.
   Les paramètres ne contiennent que des noms et des identifiants publics (jamais un jeton).
+  Avec `--sandbox`, le contexte nomme le toolset livré `sandbox` (`./toolset_store.sdd`, @shipped_toolset), et lui
+    seul ; sans `--sandbox`, il ne nomme aucun toolset (2026-12-10, `hote#FR-11`).
 
 Must:
   Utiliser le nommage de `vanyline-crds` (`cli#BR-2`).
@@ -60,6 +62,11 @@ Scenario: contexte avec sandbox
   When @derive_context avec `--sandbox`
   Then le rôle « sandbox » est lié à l'URL MCP de la sandbox (`AC-4`)
 
+Scenario: le toolset suit la sandbox
+  Given un projet et une sandbox `Running` du projet
+  When @derive_context avec puis sans `--sandbox`
+  Then le premier contexte nomme exactement le toolset `sandbox`, le second n'en nomme aucun
+
 Scenario: sandbox d'un autre projet ou arrêtée
   Given une sandbox d'un autre projet, puis une sandbox suspendue
   When @derive_context
@@ -71,5 +78,6 @@ Scenario: projet introuvable
   Then @HostError::Cluster « introuvable »
 
 Tasks:
+  [ ] Montée lymaille 0.7 (2026-12-10) : test du Scenario « le toolset suit la sandbox », puis `with_toolset`.
   [x] `context_derive.rs` et ses tests (client K8s simulé par le seam `ClusterSource`).
   [x] Décidé 2026-11-17 : type et agent `vanyline-cli` MINIMAUX (prompt d'une phrase, agent de développement sur la sandbox), à enrichir par fichiers ; la CLI n'a pas de workflows (ils relèvent d'`app`).

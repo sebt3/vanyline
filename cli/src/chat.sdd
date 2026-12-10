@@ -57,5 +57,7 @@ Scenario: reprise
   Then @open reçoit @Resume::Last
 
 Tasks:
+  [ ] Montée lymaille 0.7 (2026-12-10) : `Message::User` porte désormais la date du message (`at`) ; la reconstruction
+    de la transcription l'ignore (aucun changement de comportement observable).
   [ ] `chat.rs` réduit à ce contrat (E7) ; tests de l'usage et du câblage avec un `TuiRunner` simulé.
   [x] Implémenté 2026-11-17 (lot 2a) ; l'Owner se résout par `--owner`, puis `defaults.owner` (`./target.sdd`, lot 2b), sinon erreur d'usage (code 2). L'état du worktree vient de `GET {base}/git/status`, `base` = URL MCP de la sandbox sans `/mcp` (hypothèse à vérifier sur un cluster réel).

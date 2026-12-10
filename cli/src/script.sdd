@@ -1,6 +1,6 @@
 Spec: Script — commande `vanyline script`
 
-Platform: Rust/vanyline-cli — lymaille 0.3 (`ScratchpadEngine`)
+Platform: Rust/vanyline-cli — lymaille 0.7 (`ScratchpadEngine`)
 
 Purpose:
   La commande batch sans LLM (`dsd/cli/batch.md`, `FR-4` à `FR-9`, `dsd/cli.md#FR-4`) : exécute un
@@ -78,6 +78,8 @@ Scenario: échéance
   Then annulé, code 3
 
 Tasks:
+  [ ] Montée lymaille 0.7 (2026-12-10) : le moteur du script reçoit la même `Presentation` qu'une session
+    (`./session_open.sdd`) ; les appels `sandbox::…` des scripts existants restent valides.
   [x] `script.rs` et ses tests — E8. Écarts et précisions (2026-11-17, à valider) :
     `@ScriptArgs.params` porte les paires brutes (`Vec<String>`), et non `Vec<(String, String)>` : la lecture et le refus
     (identifiant, doublon, secret) se font à l'exécution, pour qu'aucun message d'erreur de clap ne reprenne la valeur.
