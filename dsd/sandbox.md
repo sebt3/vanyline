@@ -179,6 +179,7 @@ Les neuf Solutions sont écrites : huit en reverse depuis les specs existantes, 
 - `sandbox/access` : jeton d'Owner, tickets, ports principal et d'exploitation.
 - `sandbox/mcp` : serveur MCP, outils, confinement, LSP, édition suivie d'un contrôle.
 - `sandbox/editor` : WebSocket de fichiers, terminal, ponts LSP.
+- `sandbox/vscode` : VS Code dans le navigateur (code-server), en option par sandbox (proposition, 2026-12-10).
 - `sandbox/git` : routes git et gestion de la clé SSH.
 - `sandbox/code-health` : crate `vanyline-health`, cycle de vie de l'état, exposition HTTP et MCP.
 - `sandbox/jobs` : API de jobs pour les workflows.
