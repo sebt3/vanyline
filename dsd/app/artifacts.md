@@ -2,7 +2,6 @@
 
 **Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
 
-
 ## Résumé
 
 Un projet porte des **groupes d'artefacts** : des pages HTML de planification (maquettes, plans, schémas) produites en

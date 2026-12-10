@@ -2,7 +2,6 @@
 
 **Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
 
-
 ## Résumé
 
 L'utilisateur relit le travail d'une sandbox avant de demander la MR (`app#BO-1`) : dans l'IDE web (`app#FR-11`) et par une vue
@@ -24,8 +23,8 @@ Hors périmètre : commenter ligne à ligne, approuver, ouvrir la MR : la revue 
 ## Exigences proposées
 
 - **FR-1 - MUST:** L'utilisateur voit la liste des fichiers que la sandbox change par rapport à la base, travail non commité et
-  fichiers non suivis compris (`DEC-1`), (ajouté, modifié,
-  supprimé, renommé, lignes +/−), puis le diff de chacun.
+  fichiers non suivis compris (`DEC-1`) : pour chaque fichier, ajouté, modifié, supprimé ou renommé, lignes +/−, puis son
+  diff.
     - **Source:** `app#FR-12`
 - **FR-2 - MUST:** La comparaison part du **point de divergence** (`merge-base`) : les commits arrivés sur `main` depuis ne
   comptent pas comme des changements de la sandbox.

@@ -2,7 +2,6 @@
 
 **Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
 
-
 ## Résumé
 
 La méthode SpecDD + DSD devient une pratique de première classe dans les contextes de projet et de sandbox (`app#FR-10`,

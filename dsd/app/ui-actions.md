@@ -2,7 +2,6 @@
 
 **Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
 
-
 ## Résumé
 
 L'agent doit pouvoir amener l'utilisateur à une page et lui présenter un tableau de bord composé pour la conversation
@@ -61,9 +60,9 @@ La destination est une énumération fermée : aucun lien arbitraire ne peut êt
 ## Acceptation
 
 - **AC-1:** Sur demande, l'agent ouvre un projet : l'écran change sans clic. Un projet d'autrui est refusé à l'agent.
-- **AC-4:** Recharger une conversation qui contient une navigation ne déplace pas l'utilisateur.
 - **AC-2:** L'agent montre un tableau avec un diagramme et du markdown ; au rechargement, il a disparu.
 - **AC-3:** Un tableau éphémère portant un widget scripté est refusé avec un code `MRD-DASHBOARDS-009`.
+- **AC-4:** Recharger une conversation qui contient une navigation ne déplace pas l'utilisateur.
 
 ## Décisions
 
