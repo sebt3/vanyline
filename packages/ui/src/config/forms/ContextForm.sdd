@@ -19,8 +19,10 @@ Exposes:
   ContextForm — props `row?` (modification) ; émet `saved(row)` et `cancel`.
 
 Handles:
-  Champs : `name`, `level` (`user` | `shared`), `parameters` (JSON par clé, ne contiennent jamais de secret), `roles` (rôle → serveur MCP),
-  `overrides`, référence du type de contexte. Écriture du catalogue réservée à l'administrateur ; un utilisateur ordinaire lit les contextes
+  Champs : `name`, `level` (`user` | `shared`), `toolsets` (liste ordonnée sans doublon des toolsets de la session,
+  choisis parmi les toolsets visibles ou saisis par leur nom : c'est le SEUL endroit qui donne des outils aux agents,
+  `lymaille#agent-sessions/toolsets#FR-3`), `parameters` (JSON par clé, ne contiennent jamais de secret), `roles`
+  (rôle → serveur MCP), `overrides`, référence du type de contexte. Écriture du catalogue réservée à l'administrateur ; un utilisateur ordinaire lit les contextes
   du catalogue (`resources.sdd`).
 Must:
   Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
@@ -34,6 +36,17 @@ Scenario: contexte privé
   Given un utilisateur ordinaire
   When il crée un contexte privé
   Then `create` de `lymaille_contexts`
+
+Scenario: toolsets du contexte
+  Given deux toolsets visibles
+  When l'administrateur en coche deux sur `G_home` puis les retire tous
+  Then `context.toolsets` porte les deux noms dans l'ordre choisi, puis la clé est absente ou vide
+    (les deux formes se lisent pareil côté serveur)
+
+Scenario: toolset du contexte invisible
+  Given un contexte nommant un toolset absent des listes
+  When le formulaire s'affiche
+  Then le nom reste affiché et n'est pas retiré à l'enregistrement
 
 Scenario: catalogue refusé
   Given un utilisateur ordinaire qui tente d'écrire le catalogue

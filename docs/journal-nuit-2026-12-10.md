@@ -13,6 +13,14 @@ Chaque entrée ci-dessous est un choix pris sans le développeur : **Choix**, po
   ligne n'est visible que de son auteur et ne donne accès à rien. Faut-il demander à miryad-core un contrôle d'écriture avec
   l'identité ?
 
+- **T2 — Un utilisateur ordinaire ne peut pas se servir de ses propres toolsets sur le web.** Depuis lymaille 0.4 le droit
+  d'accès vit dans le contexte. Les quatre écrans ouvrent `G_home`, `G_config` (catalogue, écriture administrateur) et
+  `H_project_*`, `H_sandbox_*` (toolsets fixés dans le code d'`app`). Un toolset privé n'est donc branché nulle part.
+  Options : (a) l'accepter : les outils sont une décision d'administrateur ; (b) laisser chaque utilisateur ajouter ses
+  toolsets à ses écrans (une préférence que l'hôte ajoute au contexte : touche aux droits) ; (c) permettre d'ouvrir le chat
+  sur un contexte privé. Recommandation : (a) pour la v1. Au passage, `configuration.md#OI-4` parle de « fournisseurs
+  privés » alors que la ressource est réservée à l'administrateur.
+
 ## Choix pris
 
 ### Bloc 1 — montée 0.5.0 et toolsets
@@ -59,4 +67,7 @@ indépendamment de la 0.5.0.
 - **N11 — S'abonner avant d'envoyer.** `app` ne branche pas de journal d'événements : un événement émis hors abonnement est
   perdu et il n'y a pas de reprise de flux. La spec promettait une reprise par `Last-Event-ID` : retirée. Brancher le
   journal côté `app` reste possible plus tard.
+- **N12 — Formulaires alignés sur lymaille 0.7.** L'agent perd `modules` ; `toolsets` n'existe plus que pour un
+  sous-agent (absent = tous, `[]` = aucun ; lymaille refuse la clé sur un agent `work`/`config`). Le formulaire de
+  contexte gagne le champ « toolsets » : sans lui, aucun écran ne permettait de donner un outil à un agent.
 

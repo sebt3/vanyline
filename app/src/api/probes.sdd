@@ -1,6 +1,6 @@
 Spec: Probes — essais de connexion d'un fournisseur et d'un serveur MCP
 
-Platform: Rust/vanyline-app/bin — axum (handlers montés par `./mod.rs`), SeaORM, lymaille 0.3
+Platform: Rust/vanyline-app/bin — axum (handlers montés par `./mod.rs`), SeaORM, lymaille 0.7
 
 Purpose:
   Deux routes d'ADMINISTRATION qui répondent à « quels modèles ce fournisseur sert-il ? » et « quels outils ce serveur MCP

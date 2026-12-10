@@ -100,8 +100,9 @@ Hors périmètre :
 
 - **FR-3 - MUST:** Chaque type de ressource a un formulaire propre à la forme de sa définition : fournisseur (type, point d'accès,
   référence de secret), profil de modèle, serveur MCP (URL, délais, mode d'authentification, groupes autorisés), agent (nature, profil,
-  toolsets accordés, agents délégables), toolset (source Rhai, paramètres, rôles MCP, skills), type de contexte (nature, agent par défaut,
-  agents autorisés, `script_grants`), contexte. La mise à jour envoie une ligne **complète** fusionnée avec la ligne courante ; un champ
+  agents délégables ; restriction de toolsets pour un sous-agent seulement), toolset (source Rhai, paramètres, rôles MCP, skills), type de contexte (nature, agent par défaut,
+  agents autorisés, `script_grants`), contexte (dont les **toolsets de la session**, seul endroit qui donne des outils aux
+  agents depuis lymaille 0.4). La mise à jour envoie une ligne **complète** fusionnée avec la ligne courante ; un champ
   vidé est envoyé vidé, jamais omis.
     - **Source:** `CON-5` ; `packages/ui/src/config/config-forms.sdd` (règle des champs vidés, reprise de l'ancienne `config-screens.sdd`)
     - **Verified by:** `AC-3`

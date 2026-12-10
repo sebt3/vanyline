@@ -20,9 +20,14 @@ Exposes:
 
 Handles:
   Champs de la définition : `id` (nom ; sans préfixe `G_` pour un agent privé, imposé `G_` pour le catalogue), `kind` (`work` | `config` | `sub`),
-  `prompt` (zone de texte), `profile` (liste des profils, vide = profil par défaut du réglage `default_profile`), `sampling`, `modules`,
-  `toolsets` (accordés, parmi les toolsets visibles), `delegable` (agents délégables), `sandbox` (limites), `context_strategy`,
-  `output_schema` (JSON, agents `sub`). La liste porte les deux espaces (`ResourceListScreen`) ; une entrée du catalogue est modifiable
+  `prompt` (zone de texte), `profile` (liste des profils, vide = profil par défaut du réglage `default_profile`), `sampling`,
+  `delegable` (agents délégables), `sandbox` (limites), `context_strategy`, `output_schema` (JSON, agents `sub`).
+  Toolsets (lymaille 0.4+) : un agent ne porte aucun droit, ses outils sont ceux des toolsets que liste le contexte de la
+  session (`./ContextForm.sdd`) ; il n'y a plus de champ `modules`. Pour un agent `work` ou `config`, aucun champ de
+  toolsets : une phrase renvoie au contexte, et la définition envoyée ne porte PAS la clé `toolsets` (lymaille la refuse).
+  Pour un agent `sub` seulement, une restriction facultative : case « Restreindre les toolsets » décochée ⇒ clé `toolsets`
+  absente (le sous-agent voit tous ceux du contexte) ; cochée ⇒ clé présente avec les noms choisis, `[]` = aucun.
+  La liste porte les deux espaces (`ResourceListScreen`) ; une entrée du catalogue est modifiable
   par l'administrateur seulement.
 Must:
   Ne jamais saisir ni afficher de valeur de secret : seules des références de secret (noms) sont éditables.
@@ -37,10 +42,20 @@ Scenario: profil vide
   When l'utilisateur le vide
   Then le patch porte `profile: null` ; l'agent utilisera le profil par défaut
 
-Scenario: toolsets accordés
-  Given deux toolsets visibles et un coché
+Scenario: agent de travail sans toolsets
+  Given un agent `work`
   When il enregistre
-  Then `toolsets` porte les noms cochés, vidé il porte `[]`
+  Then la définition envoyée n'a pas de clé `toolsets` ni `modules`
+
+Scenario: restriction d'un sous-agent
+  Given un agent `sub`, restriction cochée et un toolset choisi, puis aucun, puis la case décochée
+  When il enregistre à chaque fois
+  Then `toolsets` porte le nom, puis vaut `[]`, puis la clé est absente
+
+Scenario: changement de nature
+  Given un agent `sub` restreint passé en `work`
+  When il enregistre
+  Then la définition envoyée n'a plus de clé `toolsets`
 
 Scenario: catalogue en lecture seule
   Given un utilisateur ordinaire ouvrant un agent du catalogue

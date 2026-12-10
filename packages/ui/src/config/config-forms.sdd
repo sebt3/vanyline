@@ -21,7 +21,9 @@ Exposes:
   `buildCreateBody(edited, schema)` -> corps de création : les champs vides sont omis.
 
 Must:
-  Ne jamais produire `undefined` pour un champ vidé (il disparaîtrait à la sérialisation JSON).
+  Ne jamais produire `undefined` pour un champ vidé (il disparaîtrait à la sérialisation JSON). Exception : les clés
+    d'une définition dont l'ABSENCE a un sens propre (`toolsets` d'un agent, `./forms/AgentForm.sdd`) ; le formulaire les
+    retire de l'objet définition, envoyé en entier.
   Garder obligatoire ce que le schéma marque obligatoire : un champ obligatoire vide est omis (le serveur le refusera avec son message).
 
 Scenario: vider un champ texte nullable
@@ -30,9 +32,9 @@ Scenario: vider un champ texte nullable
   Then `description: null` (clé présente)
 
 Scenario: vider une liste et un objet
-  Given `toolsets` vidé et `sampling` vidé
+  Given `delegable` vidé et `sampling` vidé
   When `buildPatch`
-  Then `toolsets: []` et `sampling: null` (objet optionnel) ou `{}` (objet d'options)
+  Then `delegable: []` et `sampling: null` (objet optionnel) ou `{}` (objet d'options)
 
 Scenario: la création omet les champs vides
   Given un formulaire de création avec description vide
