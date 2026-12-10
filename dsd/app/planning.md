@@ -1,7 +1,7 @@
 # Solution Design: Planification SpecDD + DSD dans l'application
 
-**Statut : brouillon du 2026-12-10, non relu. C'est le sujet le moins défini des cinq : ce document sert surtout à poser les
-questions.**
+**Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
+
 
 ## Résumé
 
@@ -44,12 +44,10 @@ qui n'en veut pas.
 - **AC-1:** Dans un contexte de sandbox, l'agent lance `specdd lint` et lit son résultat (`app#AC-7`).
 - **AC-2:** Un dépôt avec une spec invalide voit la santé du code le signaler.
 
-## Questions
+## Décisions
 
-- **Q-1 - Qu'attends-tu de cette Solution ?** (a) l'outillage et les skills (`P-1` à `P-3`), **recommandé** : petit, utile
-  tout de suite ; (b) en plus, des écrans : arbre des specs, tâches ouvertes, couverture des `FR` par les `Scenario` ; (c) un
-  parcours guidé « idée → domaine → Solution → specs » avec ses étapes dans l'interface.
-- **Q-2 - D'où viennent les skills ?** (a) copiés dans vanyline et publiés au catalogue, **recommandé**, avec une version ;
-  (b) lus dans le dépôt du projet : à jour par projet, mais un dépôt non fiable écrirait les instructions de l'agent.
-- **Q-3 - Qui épingle la version de `specdd` ?** L'image toolchain (recommandé) ou le `package.json` du projet quand il en
-  déclare une ?
+- **DEC-1 - La v1 livre l'outillage et les skills** (`P-1` à `P-3`), sans écran dédié ni parcours guidé (développeur,
+  2026-12-10).
+- **DEC-2 - Les skills sont livrés par vanyline** et publiés au catalogue avec une version, jamais lus dans le dépôt du projet
+  (développeur, 2026-12-10).
+- **DEC-3 - L'image toolchain épingle la version de `specdd`** (développeur, 2026-12-10).

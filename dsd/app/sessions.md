@@ -170,6 +170,11 @@ Hors périmètre :
     - **Source:** `CON-1` ; user instruction, 2026-12-10 (parité avec la 0.4)
     - **Verified by:** `AC-9`
 
+- **FR-15 - MUST:** Un utilisateur peut ajouter ses toolsets au chat des écrans **projet** et **sandbox** ; l'ajout ne vaut
+  que pour ses sessions et ne modifie aucun contexte partagé (`DEC-14`).
+    - **Source:** user instruction, 2026-12-10
+    - **Verified by:** `AC-11`
+
 - **FR-14 - MUST:** Le toolset de la sandbox expose chacun des outils du serveur MCP de la sandbox. Un outil ajouté à la
   sandbox sans être exposé fait échouer la batterie de tests.
     - **Source:** user instruction, 2026-12-10 (parité) ; `DEC-13`
@@ -299,6 +304,17 @@ Hors périmètre :
     - **Consequences:** ajouter un outil à la sandbox demande d'ajouter son enrobage (`FR-14`).
     - **Source:** ASSUMPTION : choix du 2026-12-10, journal de nuit N2
 
+- **DEC-14 - Toolsets personnels sur les écrans projet et sandbox** (2026-12-10)
+    - **Context:** depuis lymaille 0.4 les outils viennent du contexte. `app` fabrique les contextes `H_` (projet, sandbox) ;
+      ceux de l'accueil et de la configuration sont lus en base par miryad-core sans consulter l'hôte.
+    - **Decision:** une préférence propriétaire par type d'écran (`project`, `sandbox`) liste des noms de toolsets que l'hôte
+      ajoute au contexte `H_`, après ceux de l'application. Un nom introuvable pour cet utilisateur est ignoré (sinon
+      l'assemblage échouerait). Accueil et configuration attendent un point d'extension amont (miryad-core #116).
+    - **Alternatives:** réservé à l'administrateur (recommandé, écarté) ; transformer l'accueil en contexte `H_`.
+    - **Consequences:** un toolset personnel n'obtient que les capacités du contexte, exercées sous les droits de
+      l'utilisateur : il n'étend aucun droit. Ce code touche aux droits et se relit comme tel.
+    - **Source:** user instruction, 2026-12-10
+
 ## Réalisation SpecDD
 
 Montée 0.5.0 (2026-12-10) : `app/src/sessions/toolsets.sdd` (neuve), `lib/src/sandbox_toolset.sdd` (neuve),
@@ -330,6 +346,8 @@ Specs du chantier initial :
 - **AC-8:** Un step `subagent` de 40 minutes n'est pas interrompu par le plafond configuré.
 - **AC-9:** Sur une session réellement assemblée de chaque écran, l'agent appelle une fonction de `G_vanyline_resources` ; sur
   celle d'une sandbox seulement il appelle une fonction de `G_vanyline_sandbox`, qui atteint le serveur MCP.
+- **AC-11:** Un utilisateur ajoute un toolset à l'écran sandbox : son agent en appelle une fonction ; celui d'un autre
+  utilisateur sur la même sandbox de projet ne la voit pas ; un toolset ajouté puis supprimé n'empêche pas d'ouvrir le chat.
 - **AC-10:** Chaque nom rendu par `tools/list` de la sandbox a une fonction de même nom dans le toolset de la sandbox, et
   inversement.
 

@@ -1,7 +1,7 @@
 # Solution Design: Artefacts de planification
 
-**Statut : brouillon du 2026-12-10, non relu. Rien ici n'est décidé ; les propositions (`P-n`) attendent les réponses aux
-questions (`Q-n`).**
+**Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
+
 
 ## Résumé
 
@@ -57,13 +57,10 @@ test doit prouver que le script d'un artefact ne lit ni `document.cookie` ni `pa
 - **AC-2:** L'utilisateur parcourt les groupes d'un projet et zoome sur un artefact.
 - **AC-3:** L'agent d'un projet crée un artefact que l'utilisateur retrouve après rechargement.
 
-## Questions
+## Décisions
 
-- **Q-1 - En base ou dans le dépôt du projet ?** (a) en base, **recommandé** : visible sans sandbox démarrée, cohérent avec les
-  tableaux ; (b) dans le dépôt (`docs/artifacts/`) : versionné et relu en MR, mais illisible sans sandbox et pollue l'historique.
-- **Q-2 - Du JavaScript dans les artefacts ?** (a) oui, isolé (`P-2`), **recommandé** : une maquette cliquable a de la valeur ;
-  (b) HTML et CSS seuls : surface bien plus petite, maquettes inertes.
-- **Q-3 - Origine séparée ?** `srcdoc` opaque suffit à mon avis. Une origine dédiée (sous-domaine) ajoute une barrière mais un
-  Ingress et un certificat de plus.
-- **Q-4 - Le schéma manipulé à deux (`app#FR-9`, `app#OI-3`) :** je propose de ne pas le traiter en v1, un artefact Mermaid
-  régénéré à la demande couvrant l'échange. D'accord ?
+- **DEC-1 - En base de l'application** (développeur, 2026-12-10), pas dans le dépôt.
+- **DEC-2 - JavaScript autorisé, isolé** (développeur, 2026-12-10) : `P-2` s'applique et son test est obligatoire.
+- **DEC-3 - L'`iframe` à origine opaque suffit**, pas de sous-domaine dédié (développeur, 2026-12-10).
+- **DEC-4 - Rien de spécial pour le schéma manipulé à deux en v1** (`app#FR-9`) : un artefact Mermaid régénéré à la demande
+  (développeur, 2026-12-10).

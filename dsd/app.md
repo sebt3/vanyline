@@ -238,8 +238,8 @@ lymaille s'écrivent toujours en entier.
 ## Paysage des Solutions (proposition de découpage)
 
 Le découpage ci-dessous est une **recommandation**. `sessions`, `dashboards`, `widgets` et `configuration` sont écrites ;
-`ui-actions`, `artifacts`, `workflows`, `review` et `planning` sont des **brouillons non relus** (2026-12-10), dont les
-questions restent à trancher.
+`ui-actions`, `artifacts`, `workflows`, `review` et `planning` sont arbitrées (2026-12-10) ; leur texte reste à relire et
+leurs specs à écrire.
 
 - `app/sessions` (écrite : `dsd/app/sessions.md`) : hôte de lymaille dans `app` (par l'intégration de miryad-core), contextes de travail, ouverture et
   suivi des sessions, flux d'événements vers le frontend, disposition de la colonne de conversation (`FR-13`).

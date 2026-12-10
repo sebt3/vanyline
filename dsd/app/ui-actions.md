@@ -1,7 +1,7 @@
 # Solution Design: Actions d'interface pilotées par le LLM
 
-**Statut : brouillon du 2026-12-10, non relu. Rien ici n'est décidé ; les propositions (`P-n`) attendent les réponses aux
-questions (`Q-n`).**
+**Statut : arbitrée avec le développeur le 2026-12-10 (`## Décisions`). Le texte complet reste à relire ; rien n'est codé.**
+
 
 ## Résumé
 
@@ -45,9 +45,12 @@ Hors périmètre : toute action qui écrit (créer, supprimer, lancer) : l'agent
 - **P-2 - Un toolset de catalogue `G_vanyline_ui`** qui déclare la dépendance `ui` et enrobe les deux fonctions, ajouté aux
   contextes d'écran comme `G_vanyline_resources` (`app/sessions#DEC-12`). Depuis lymaille 0.4, un module n'est jamais présenté à
   un LLM sans toolset.
-- **P-3 - Naviguer est proposé, pas imposé :** l'événement `navigate` rend une carte avec un bouton dans la conversation.
-- **P-4 - Le tableau éphémère s'affiche à côté de la conversation** (la colonne de gauche montre le tableau, le chat reste),
-  avec un bouton pour revenir au tableau de l'écran.
+- **P-3 - La navigation est immédiate** (`DEC-1`) : à la réception de `navigate`, l'écran change, et la conversation garde une
+  ligne « a ouvert le projet X ».
+- **P-4 - Le tableau éphémère prend la place du tableau de l'écran** (`DEC-2`), le chat reste, un bouton ramène au tableau de
+  l'écran.
+- **P-5 - Seul un événement reçu en direct agit :** une action relue dans l'historique n'est jamais rejouée, et un écran avec
+  une saisie non enregistrée demande confirmation avant de partir.
 
 ## Sécurité
 
@@ -57,16 +60,15 @@ La destination est une énumération fermée : aucun lien arbitraire ne peut êt
 
 ## Acceptation
 
-- **AC-1:** Sur demande, l'agent propose d'ouvrir un projet ; le clic y mène. Un projet d'autrui est refusé à l'agent.
+- **AC-1:** Sur demande, l'agent ouvre un projet : l'écran change sans clic. Un projet d'autrui est refusé à l'agent.
+- **AC-4:** Recharger une conversation qui contient une navigation ne déplace pas l'utilisateur.
 - **AC-2:** L'agent montre un tableau avec un diagramme et du markdown ; au rechargement, il a disparu.
 - **AC-3:** Un tableau éphémère portant un widget scripté est refusé avec un code `MRD-DASHBOARDS-009`.
 
-## Questions
+## Décisions
 
-- **Q-1 - La navigation est-elle automatique ?** (a) proposée par un bouton, **recommandé** : l'écran ne bouge pas sous les
-  doigts de l'utilisateur, et un contenu piégé ne peut pas le déplacer ; (b) immédiate, plus fluide quand on a demandé
-  « montre-moi » ; (c) immédiate avec un réglage par utilisateur.
-- **Q-2 - Où s'affiche le tableau éphémère ?** (a) à la place du tableau de l'écran, **recommandé** (`DashboardScreen` sait déjà
-  le faire) ; (b) dans la conversation elle-même, qui reste au fil des messages mais manque de place sur mobile.
-- **Q-3 - Les sessions de configuration y ont-elles droit ?** `app#FR-6` ne cite que l'agent productif. Recommandation : oui,
-  « voilà l'écran où régler ça » est utile et sans risque.
+- **DEC-1 - Navigation immédiate** (développeur, 2026-12-10). Écartés : bouton proposé (recommandé), réglage par utilisateur.
+  Conséquence : un contenu piégé lu par l'agent peut changer l'écran affiché, mais seulement vers une destination typée que
+  l'utilisateur a le droit de voir (`FR-1`, `FR-3`).
+- **DEC-2 - Le tableau éphémère remplace le tableau de l'écran** (développeur, 2026-12-10).
+- **DEC-3 - Les sessions de configuration ont les deux actions** (développeur, 2026-12-10).

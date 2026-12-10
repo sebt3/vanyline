@@ -89,3 +89,12 @@ Cinq brouillons, rien de décidé, chacun finit par ses questions : `dsd/app/ui-
 4. `workflows` : la question de l'identité d'un run sans utilisateur (`Q-2`) touche aux droits.
 5. `planning` : le moins défini, il faut d'abord ton intention (`Q-1`).
 
+## Arbitrages du 2026-12-10 (matin)
+
+- Les seize questions des cinq brouillons sont tranchées : voir la section `## Décisions` de chaque Solution. Écarts à ma
+  recommandation : navigation **immédiate** ; bouton « Rafraîchir » sur la relecture.
+- **T1** : accepté ; ticket miryad-core #115.
+- **T2** : ajout par utilisateur, sur les écrans projet et sandbox (`app/sessions#DEC-14`) ; ticket miryad-core #116 pour
+  l'accueil et la configuration.
+- **N10** : ticket miryad-core #114.
+
