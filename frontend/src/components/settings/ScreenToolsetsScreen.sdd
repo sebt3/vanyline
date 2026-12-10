@@ -1,0 +1,53 @@
+Spec: ScreenToolsetsScreen — « Mes outils » : toolsets ajoutés aux écrans
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  L'écran des paramètres où chaque utilisateur choisit les toolsets que son assistant a en plus sur les écrans projet
+  et sandbox (`dsd/app/sessions.md#FR-15`, `DEC-14`).
+
+Owns:
+  ./ScreenToolsetsScreen.vue
+
+Can read:
+  ../SettingsView.sdd
+  ../../api/resourceClient.sdd
+
+Exposes:
+  ScreenToolsetsScreen — sans prop. Deux sections, « Écrans projet » et « Écrans sandbox », chacune une liste à cocher.
+
+Handles:
+  Toolsets proposés : ceux de `lymaille_toolsets` (les siens) et de `lymaille_catalog_toolsets` qui ont une version
+    active, moins ceux que l'application fournit déjà (`G_vanyline_*`). Un toolset sans version active est montré
+    grisé, « à activer d'abord ».
+  Enregistrer crée la ligne `screen-toolsets` de l'écran ou la met à jour. Un nom enregistré qui n'existe plus est
+    montré « introuvable » avec une action pour le retirer.
+  Un texte dit que ces outils s'ajoutent pour soi seulement, aux prochaines réponses, et que l'accueil et les
+    paramètres ne sont pas concernés.
+
+Must:
+  Passer par `resourceClient`.
+  Garder au plus 20 toolsets par écran et présenter un refus du serveur tel quel.
+
+Must not:
+  Modifier un contexte ni un toolset.
+
+Scenario: ajouter un outil à l'écran sandbox
+  Given un toolset privé actif et aucune préférence
+  When l'utilisateur le coche sous « Écrans sandbox » et enregistre
+  Then `create("screen-toolsets", { screen: "sandbox", toolsets: [son nom] })`
+
+Scenario: les outils de l'application ne sont pas proposés
+  Given le catalogue avec `G_vanyline_sandbox` et `G_ops`
+  When l'écran s'affiche
+  Then seul `G_ops` est proposé
+
+Scenario: nom disparu
+  Given une préférence citant un toolset supprimé
+  When l'écran s'affiche
+  Then il est marqué « introuvable » et retirable
+
+Tasks:
+  [ ] `ScreenToolsetsScreen.vue` et ses tests ; entrée « Mes outils » du groupe Configuration dans la table des
+    ressources (`@vanyline/ui`, `config/resources.sdd`) et `screen-toolsets` dans les `ResourceName` de
+    `resourceClient`.

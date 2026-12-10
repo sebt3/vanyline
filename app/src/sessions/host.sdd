@@ -74,6 +74,12 @@ Must:
     `G_vanyline_sandbox` (`./toolsets.sdd`). Le rôle `"sandbox"` du contexte sandbox est inchangé : il remplit la
     capacité dont le toolset dépend.
   Nommer en plus `G_vanyline_ui` sur les deux (`dsd/app/ui-actions.md#P-2`).
+  Ajouter ENSUITE les toolsets personnels (`dsd/app/sessions.md#FR-15`, `DEC-14`) : lire la ligne
+    `vanyline_screen_toolsets` de l'APPELANT pour le type d'écran (`project` ou `sandbox`) et nommer chacun, dans
+    l'ordre, s'il n'est pas déjà nommé et s'il a une version active parmi les toolsets privés de l'appelant ou ceux du
+    catalogue. Tout autre nom est ignoré avec une trace sans contenu (le nommer ferait échouer l'assemblage). La liste
+    est relue à chaque résolution. Une panne de cette lecture n'empêche pas d'ouvrir l'écran : le contexte est rendu
+    sans toolset personnel, trace à identifiant `VNL-APP-SES-*`.
 
 Must not:
   Créer un second client Kubernetes ou un second cache de jeton pour les sessions (`DEC-3`).
@@ -129,6 +135,21 @@ Scenario: hors portée et inconnu indiscernables (`AC-3`)
   When @resolve_context sur son identifiant `H_` par l'appelant
   Then @None — même réponse que pour un projet inexistant
 
+Scenario: toolsets personnels ajoutés pour leur seul auteur (`AC-11`)
+  Given Ana a la préférence `sandbox` = [`mes_outils`] et un toolset privé actif de ce nom ; Bob n'a rien
+  When @resolve_context rend la même sandbox pour Ana (liée à son Owner) puis pour Bob (lié au sien, autorisé)
+  Then le contexte d'Ana nomme `mes_outils` après ceux de l'application, celui de Bob non
+
+Scenario: nom personnel introuvable ignoré
+  Given une préférence citant un toolset supprimé, un brouillon jamais activé et le toolset privé d'un autre
+  When le contexte est résolu puis la session assemblée
+  Then aucun des trois n'est nommé et l'assemblage réussit
+
+Scenario: une session assemblée voit le toolset personnel
+  Given la préférence `project` d'Ana nommant un toolset privé actif
+  When une session réelle est ouverte et assemblée sur son projet
+  Then la présentation porte ce module
+
 Scenario: les contextes d'écran nomment leurs toolsets
   Given un Project et une Sandbox à portée de l'appelant
   When @resolve_context sur leurs identifiants
@@ -162,3 +183,4 @@ Tasks:
     `K8sHostGateway`) : non testée en unitaire (convention anti-mock `../../../lib/src/k8s.sdd`),
     couverte par les integration cluster de `../../../lib/src/k8s.sdd` ; le seam
     `HostGateway` est testé avec un factice léger.
+  [ ] Toolsets personnels (après la montée) : tests des trois Scenario, puis la lecture dans @resolve_context.

@@ -1,0 +1,25 @@
+Spec: Migration — table `vanyline_screen_toolsets`
+
+Platform: Rust/vanyline-app — sea-orm-migration
+
+Purpose:
+  Crée la table de la préférence « toolsets par écran » (`../db/entities/screen_toolsets.sdd`).
+
+Owns:
+  ./m20261210_000001_create_vanyline_screen_toolsets.rs
+
+Must:
+  `up` crée `vanyline_screen_toolsets` : `id` entier auto-incrémenté clé primaire, `owner_id` entier non nul,
+    `screen` chaîne non nulle, `toolsets` JSON non nul ; index unique sur (`owner_id`, `screen`).
+  `down` supprime la table.
+
+Must not:
+  Poser de clé étrangère vers les tables de miryad-core.
+
+Scenario: aller-retour
+  Given une base vide
+  When `up`, deux insertions de même (`owner_id`, `screen`), puis `down`
+  Then la seconde insertion échoue et la table n'existe plus après `down`
+
+Tasks:
+  [ ] Test d'abord, puis la migration ; l'inscrire dans `./mod.sdd`.

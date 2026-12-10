@@ -184,3 +184,4 @@ Scenario: la paire complète de migrations s'applique contre un vrai schéma
     (entité conservée au retrait C3 du chantier lymaille ; l'ancienne fixture
     `entities::skills::Entity` est partie avec la table)
   Then la requête réussit et retourne un résultat vide — le schéma est réellement utilisable, pas seulement « non paniqué »
+  [ ] Toolsets personnels : inscrire `m20261210_000001_create_vanyline_screen_toolsets` en dernier.

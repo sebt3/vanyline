@@ -22,6 +22,8 @@ Exposes:
     Administration (`adminOnly`) : `lymaille_providers` (« Fournisseurs »), `lymaille_profiles` (« Profils de modèle »), `lymaille_mcp_servers`
     (« Serveurs MCP »), `lymaille_catalog_context_types` (« Types de contexte »), `app-settings` (« Global »).
     Compte : l'écran du compte (hors ressource).
+    Configuration, en dernier : « Mes outils » (hors ressource, écran
+    `frontend/src/components/settings/ScreenToolsetsScreen.sdd`), pour tout utilisateur.
   `GROUPS` : `account`, `configuration`, `administration` avec leur libellé et leur ordre.
   `visibleGroups(isAdmin)` : les groupes affichés (`administration` seulement pour un administrateur).
   `pairOf(name)` : la paire privé/catalogue d'une liste à deux espaces.

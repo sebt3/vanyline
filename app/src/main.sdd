@@ -692,3 +692,5 @@ Scenario: Démarrage sur base vide applique les migrations miryad-core avant cel
     And les tables miryad-core (dont `miryad_users`) existent — le succès sur Postgres
     (FK actives) PROUVE l'ordre miryad-core→app : l'inverse aurait produit
     `"VNL-DB-005"` et le code de sortie `1`
+  [ ] Toolsets personnels (`./db/entities/screen_toolsets.sdd`) : monter la ressource `screen-toolsets` (REST,
+    OpenAPI, registre MCP utilisateur) comme `app-settings` ; jamais dans le registre de ressources des sessions.

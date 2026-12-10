@@ -1,0 +1,58 @@
+Spec: Screen Toolsets Entity — les toolsets qu'un utilisateur ajoute à un type d'écran
+
+Platform: Rust/vanyline-app/sea-orm/miryad-core
+
+Purpose:
+  Entité de la table `vanyline_screen_toolsets` : la préférence PERSONNELLE qui liste les toolsets qu'un utilisateur
+  ajoute au chat des écrans projet ou sandbox (`dsd/app/sessions.md#FR-15`, `DEC-14`). Elle touche aux droits :
+  elle décide des outils de ses agents.
+
+Owns:
+  ./screen_toolsets.rs
+
+References:
+  /dsd/app/sessions.md — `FR-15`, `DEC-14`, `AC-11`
+  ../../sessions/host.sdd — lecture à la résolution d'un contexte
+  ../../migration/m20261210_000001_create_vanyline_screen_toolsets.sdd
+
+Exposes:
+  @Model — `utoipa::ToSchema` (nom `ScreenToolsets`), champs : `id: i32` (`#[serde(default)]`), `owner_id: i32`
+    (`#[serde(default)]`, posé par miryad-core), `screen: String` (`project` | `sandbox`),
+    `toolsets: serde_json::Value` (tableau de noms).
+  `impl MiryadResource` : `resource_name() == "screen-toolsets"`, lecture et écriture `AccessPolicy::OwnerOnly`,
+    filtre sur `screen`.
+
+Raises:
+  `HookError` (422) :
+    `VNL-STS-001` : `screen` autre que `project` ou `sandbox` ;
+    `VNL-STS-002` : `toolsets` n'est pas un tableau de 20 noms au plus, non vides, sans doublon ;
+    `VNL-STS-003` : `screen` modifié par une mise à jour.
+  Une seconde ligne du même utilisateur pour le même écran est refusée par l'index unique (409).
+
+Must:
+  `OwnerOnly` en lecture ET en écriture : un administrateur n'écrit pas les outils d'un autre.
+
+Must not:
+  Vérifier à l'écriture l'existence des toolsets (un nom peut disparaître ensuite : la lecture filtre).
+  Être enregistrée dans le registre de ressources des sessions : un agent ne modifie jamais ses propres outils.
+
+Depends on:
+  @sea_orm, miryad-core (`MiryadResource`), utoipa.
+
+Scenario: sa préférence seulement
+  Given une ligne d'Ana
+  When Bob la liste, la lit, la modifie
+  Then il ne la voit pas et les écritures sont refusées
+
+Scenario: formes refusées
+  Given `screen = "home"`, `toolsets = "a"`, `toolsets = ["a", "a"]`, 21 noms
+  When chacune est écrite
+  Then `VNL-STS-001` puis `VNL-STS-002` trois fois
+
+Scenario: une ligne par écran
+  Given une ligne `sandbox` d'Ana
+  When elle en crée une seconde
+  Then 409
+
+Tasks:
+  [ ] Tests d'abord, puis `screen_toolsets.rs` ; montage REST et OpenAPI dans `../../main.sdd`. Après la montée 0.5.0.
