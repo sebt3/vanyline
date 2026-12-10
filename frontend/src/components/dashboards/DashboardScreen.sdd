@@ -28,8 +28,10 @@ Handles:
   En-tête : titre du tableau, origine (« par défaut » ou « personnalisé »), actions « Personnaliser » (ouvre `DashboardEditor`) et « Rendre les défauts » (visible seulement quand l'origine est `custom` ; confirme puis
     `resetToDefault`). Un tableau complémentaire ne porte pas « Rendre les défauts » mais « Renommer » et « Supprimer ».
   Contexte fourni aux widgets : `{ project?, sandbox? }` (le projet d'une vue de sandbox est celui de la sandbox, `app/dashboards#resolve`). `provideDashboardData(context)` à la racine.
-  Tableau éphémère : rendu par le même moteur, jamais écrit ni listé, il disparaît au rechargement ; hors bornes (`FR-3`) il est refusé avec le message de la validation. Le déclenchement (événement `host` `dashboard.show`)
-    relève de `app/ui-actions` (non écrite : `[?]`).
+  Tableau éphémère : celui de la prop `ephemeral` ou de `useEphemeralDashboard()` (`../../uiActions.sdd`), rendu par le
+    même moteur à la place des widgets de l'écran, avec « Revenir au tableau » ; jamais écrit ni listé, il disparaît au
+    rechargement. Le widget `chat` de l'écran, s'il y en a un, reste monté (sans être recréé : la conversation en cours
+    continue) à côté du tableau éphémère, empilé sous 768 px.
   Responsive : la page ne défile jamais, le défilement est dans les widgets (`layout.sdd`) ; sous 768 px les widgets s'empilent.
 
 Must:
@@ -64,6 +66,11 @@ Scenario: tableau éphémère
   When l'écran la reçoit
   Then elle est rendue, aucune requête d'écriture n'est émise
 
+Scenario: le chat survit au tableau éphémère
+  Given un écran projet avec son widget `chat` et un tour en cours
+  When un tableau éphémère arrive puis « Revenir au tableau »
+  Then le composant de chat est le même du début à la fin
+
 Scenario: mobile
   Given une fenêtre de 360 px
   When l'écran s'affiche
@@ -73,4 +80,3 @@ Tasks:
   [ ] `DashboardScreen.vue` et ses tests (G7) ; routes dans `../../router.sdd`.
   [?] `OI-1` de `dsd/app/dashboards.md` (place du chat) : décidé comme WIDGET dans la grille (`ChatWidget`, présent dans les trois défauts livrés) ; l'ancien panneau d'assistant du shell
     (`AssistantPanel`) n'est plus ouvert depuis ces écrans. À confirmer avec le shell.
-  [?] Déclenchement du tableau éphémère (`dashboard.show`) : `app/ui-actions` n'est pas écrite ; l'écran n'expose que la prop `ephemeral`.

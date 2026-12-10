@@ -28,6 +28,9 @@ Exposes:
     `default_profile` (administrateur). Corps : `ChatWindow` sur le transport lymaille (`lymailleTransport` de `@vanyline/ui`).
     Les exécutions de script sont des lignes repliées (`ChatWindow`).
 
+Handles:
+  Les événements d'hôte du flux (`onHostEvent` du transport) sont passés à `handleHostEvent` (`../uiActions.sdd`).
+
 Must:
   Mise en page (2026-10-19) : ce fichier suit les règles de défilement et de densité de
     `../layout.sdd` (la page ne défile jamais, le chat défile en interne et sa saisie reste ancrée,

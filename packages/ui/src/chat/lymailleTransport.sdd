@@ -24,7 +24,7 @@ References:
 Exposes:
   `LymailleChatPort` : `sendMessage(id, text)`, `cancel(id)`, `openEvents(id, signal)` -> flux de `SessionStreamItem`
     (implémenté par `frontend/src/api/lymailleClient.sdd`, injecté ; le type est déclaré ici).
-  `lymailleTransport(port, sessionId)` -> `ChatTransport` : `sendMessages` ouvre le flux d'événements, PUIS envoie le
+  `lymailleTransport(port, sessionId, options?: { onHostEvent? })` -> `ChatTransport` : `sendMessages` ouvre le flux d'événements, PUIS envoie le
     DERNIER message utilisateur, et rend `sessionEventsToUIStream(...)` ; `reconnectToStream` rend `null` (rien à
     reprendre : l'appelant relit l'historique).
   `sessionEventsToUIStream(items, options?)` -> `ReadableStream<UIMessageChunk>`, clos après le premier `turn_ended`.
@@ -55,6 +55,11 @@ Must:
 
 Must not:
   Appeler `fetch` directement (le port est injecté) ; inventer un champ absent des événements.
+
+Scenario: événement d'hôte transmis
+  Given un événement `host` dans le flux et un `onHostEvent` fourni
+  When le flux est traduit
+  Then `onHostEvent` reçoit `{ kind, payload }` une fois, et le texte du message n'est pas modifié
 
 Scenario: abonnement avant envoi
   Given un port espion

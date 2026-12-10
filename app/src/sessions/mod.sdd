@@ -59,6 +59,11 @@ Depends on:
   ./host.rs — l'unique implémentation fournie (@VnlLymailleHost de ./host.sdd).
   ./catalog.rs — le catalogue publié au démarrage avant que les routes servent.
 
+Scenario: le module `ui` est enregistré
+  Given le `SessionManager` construit par l'app
+  When une session d'accueil est assemblée
+  Then `G_vanyline_ui` n'est pas omis et un appel `open` publie un événement dans cette session
+
 Scenario: montage refusé sans hôte
   Given un montage de l'état miryad-core où l'hôte n'est pas fourni
   When l'app démarre
@@ -86,3 +91,5 @@ Tasks:
     (laissé absent, mono-réplique) ; les contournements des tickets livrés (#70 à #82) se retirent
     dans les specs concernées, pas ici.
   [x] B6-B9 du chantier lymaille : code de montage — batteries validator vertes 2026-11-12.
+  [ ] Actions d'interface (après la montée) : enregistrer @UiModule (./ui_module.sdd) dans les `host_modules` des
+    dépendances du `SessionManager`.

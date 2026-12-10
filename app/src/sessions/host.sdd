@@ -73,6 +73,7 @@ Must:
     `H_project_<nom>` nomme `G_vanyline_resources` ; un `H_sandbox_<owner>_<nom>` nomme `G_vanyline_resources` et
     `G_vanyline_sandbox` (`./toolsets.sdd`). Le rôle `"sandbox"` du contexte sandbox est inchangé : il remplit la
     capacité dont le toolset dépend.
+  Nommer en plus `G_vanyline_ui` sur les deux (`dsd/app/ui-actions.md#P-2`).
 
 Must not:
   Créer un second client Kubernetes ou un second cache de jeton pour les sessions (`DEC-3`).
@@ -131,8 +132,8 @@ Scenario: hors portée et inconnu indiscernables (`AC-3`)
 Scenario: les contextes d'écran nomment leurs toolsets
   Given un Project et une Sandbox à portée de l'appelant
   When @resolve_context sur leurs identifiants
-  Then le contexte du Project nomme exactement `G_vanyline_resources` ; celui de la Sandbox nomme
-    `G_vanyline_resources` et `G_vanyline_sandbox`
+  Then le contexte du Project nomme exactement `G_vanyline_resources` et `G_vanyline_ui` ; celui de la Sandbox nomme
+    `G_vanyline_resources`, `G_vanyline_sandbox` et `G_vanyline_ui`
 
 Scenario: H_ jamais écrit
   Given une session `Config` ou un appel REST/MCP tentant d'enregistrer un contexte `H_…`

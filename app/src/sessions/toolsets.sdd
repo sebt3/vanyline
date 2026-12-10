@@ -3,22 +3,25 @@ Spec: Sessions Toolsets — les toolsets de catalogue de `app`
 Platform: Rust — miryad-core 0.5 (feature `lymaille`), lymaille 0.7
 
 Purpose:
-  Les deux toolsets par lesquels les agents de `app` agissent (`dsd/app/sessions.md#DEC-12`) : leurs noms, leur
-  construction et leur publication au catalogue. Sans eux une session n'a aucun outil.
+  Les toolsets par lesquels les agents de `app` agissent (`dsd/app/sessions.md#DEC-12`,
+  `dsd/app/ui-actions.md#P-2`) : leurs noms, leur construction et leur publication au catalogue. Sans eux une session n'a aucun outil.
 
 Owns:
   ./toolsets.rs
   ./resources_toolset.rhai
+  ./ui_toolset.rhai
 
 References:
   ../../../dsd/app/sessions.md — `FR-13`, `FR-14`, `DEC-12`, `DEC-13`, `AC-9`
   ../../../lib/src/sandbox_toolset.sdd — source du toolset de la sandbox
   ./catalog.sdd — appelle la publication au démarrage
+  ./ui_module.sdd — le module que `G_vanyline_ui` enrobe
   ./host.sdd — nomme les toolsets sur les contextes `H_`
 
 Exposes:
   @G_VANYLINE_RESOURCES: `&str` = `"G_vanyline_resources"`.
   @G_VANYLINE_SANDBOX: `&str` = `"G_vanyline_sandbox"`.
+  @G_VANYLINE_UI: `&str` = `"G_vanyline_ui"`.
   @publier_toolsets(db, provenance) -> `Result<(), AppError>` (async) — idempotent.
 
 Must:
@@ -28,6 +31,10 @@ Must:
     `search` n'est pas exposée (feature `embedding` non activée).
   `G_vanyline_sandbox` : dépendance @SANDBOX_DEPENDENCY ; source, version et description de `vanyline-lib`
     (`sandbox_toolset`).
+  `G_vanyline_ui` : dépendance @UI_MODULE ; son source (./ui_toolset.rhai) déclare `open` et `show_dashboard`, mêmes
+    arités que le module, argument transmis sans transformation. Les commentaires `///` décrivent les destinations,
+    la forme d'un widget (`id`, `type`, `config`, `x`, `y`, `w`, `h`, grille de 12 colonnes) et les cinq types
+    acceptés, et disent qu'`open` change immédiatement l'écran de l'utilisateur : ne l'appeler que s'il l'a demandé.
   Publier par `miryad_core::lymaille::store::publish::ensure_toolset`, avec la provenance du catalogue : mêmes règles
     que les agents (une ligne modifiée ou créée par un administrateur reste intacte).
   Une publication refusée (source qui ne passe pas `check_toolset`) ⇒ @AppError citant `VNL-APP-SES-108`, le
@@ -36,25 +43,27 @@ Must:
 Must not:
   Enregistrer une entité dans le registre de ressources des sessions : le registre reste vide, ouvrir une donnée aux
     agents est une décision de droits distincte (`DEC-12`, Consequences).
-  Publier d'autre toolset.
+  Publier d'autre toolset que ceux déclarés ici.
 
 Depends on:
   miryad-core (`lymaille::store::publish`) ; `lymaille::Toolset` ; `vanyline-lib` (`sandbox_toolset`).
 
-Scenario: les deux toolsets sont publiés
+Scenario: les toolsets sont publiés
   Given une base vide
   When @publier_toolsets s'exécute deux fois
-  Then le catalogue des toolsets compte exactement `G_vanyline_resources` et `G_vanyline_sandbox`, gérés par `vanyline`
+  Then le catalogue des toolsets compte exactement `G_vanyline_resources`, `G_vanyline_sandbox` et `G_vanyline_ui`,
+    gérés par `vanyline`
 
 Scenario: le toolset d'un administrateur reste intact
   Given un administrateur a redéfini `G_vanyline_sandbox`
   When @publier_toolsets s'exécute avec une version supérieure
   Then sa ligne est inchangée
 
-Scenario: les deux sources s'assemblent
-  Given un registre de capacités portant `resources` et un module factice `sandbox`
-  When les deux toolsets sont assemblés
-  Then aucun n'est omis, et la présentation porte les deux modules
+Scenario: les sources s'assemblent
+  Given un registre de capacités portant `resources`, un module factice `sandbox` et un module factice `ui`
+  When les trois toolsets sont assemblés
+  Then aucun n'est omis, et la présentation porte les trois modules
 
 Tasks:
   [ ] Tests d'abord, puis `toolsets.rs` et `resources_toolset.rhai`.
+  [ ] Actions d'interface (après la montée) : `ui_toolset.rhai` et sa publication.

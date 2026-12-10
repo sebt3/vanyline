@@ -1,0 +1,71 @@
+Spec: uiActions — exécution des actions d'interface demandées par l'agent
+
+Platform: TypeScript/Vue 3, `vue-router`
+
+Purpose:
+  Le côté navigateur des actions d'interface (`dsd/app/ui-actions.md#P-3` à `P-5`, `DEC-1`, `DEC-2`) : il reçoit les
+  événements d'hôte du chat en cours, change d'écran ou dépose un tableau jetable.
+
+Owns:
+  ./uiActions.ts
+  ./components/EphemeralOverlay.vue
+
+Can read:
+  ./router.sdd
+  ./components/ContextChat.sdd
+  ./components/dashboards/DashboardScreen.sdd
+  ./components/dashboards/DashboardRenderer.sdd
+  /packages/protocol/src/generated/ui-actions.ts
+
+Exposes:
+  `handleHostEvent({ kind, payload })` : point d'entrée appelé par `ContextChat`.
+  `useEphemeralDashboard()` -> `{ dashboard, dismiss() }` : le tableau jetable courant (un seul, le dernier reçu).
+  `EphemeralOverlay` : affichage par-dessus les écrans qui ne sont pas des tableaux (paramètres, IDE), avec « Fermer ».
+
+Handles:
+  `navigate` : `router.push` vers la route de la destination (`home`, `project`, `sandbox` = IDE, `overview` =
+    `sandbox-overview`, `run`, `dashboard`, `settings`). Déjà sur cette route : rien. Après la navigation, une
+    notification « Ouvert par l'assistant » avec « Revenir », qui retourne à la route précédente (donc à la
+    conversation qui a demandé l'ouverture : chaque écran a la sienne).
+  `dashboard.show` : dépose la définition. Un écran de tableau la rend à la place du sien (`DashboardScreen`) ; les
+    autres écrans l'affichent dans `EphemeralOverlay`.
+  Le tableau jetable disparaît au changement de route, à « Fermer » et au rechargement ; il n'est jamais stocké
+    (ni API, ni `localStorage`).
+  Un `kind` inconnu ou une charge mal formée est ignoré, avec un avertissement au journal du frontend sans le contenu.
+
+Must:
+  N'agir que sur un événement reçu du flux en direct : rien n'est rejoué depuis l'historique.
+  Demander confirmation avant de quitter un écran qui déclare une saisie non enregistrée ; un refus annule la
+    navigation.
+  Construire les routes par leur NOM et des paramètres ; jamais depuis une chaîne reçue.
+
+Must not:
+  Ouvrir une URL, une fenêtre ou un onglet ; exécuter un contenu reçu.
+
+Scenario: navigation immédiate
+  Given l'écran d'accueil
+  When un événement `navigate` `{ to: "project", project: "web" }` arrive
+  Then la route devient `project` de `web`, sans clic, et « Revenir » ramène à l'accueil
+
+Scenario: saisie non enregistrée
+  Given un écran qui déclare une saisie non enregistrée
+  When un `navigate` arrive et l'utilisateur refuse
+  Then la route ne change pas
+
+Scenario: tableau sur un écran de tableau
+  Given l'écran projet
+  When un `dashboard.show` arrive
+  Then `useEphemeralDashboard` le rend et aucune superposition n'apparaît
+
+Scenario: tableau sur les paramètres
+  Given l'écran des paramètres
+  When un `dashboard.show` arrive puis « Fermer »
+  Then la superposition s'affiche puis disparaît, sans requête d'écriture
+
+Scenario: charge mal formée
+  Given un `navigate` sans `to`
+  When il arrive
+  Then rien ne se passe
+
+Tasks:
+  [ ] `uiActions.ts`, `EphemeralOverlay.vue` et leurs tests.

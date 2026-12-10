@@ -1,0 +1,106 @@
+Spec: Sessions UI Module — le module d'hôte `ui`
+
+Platform: Rust/vanyline-app — miryad-core 0.5 (features `lymaille`, `dashboards`), rhai, ts-rs
+
+Purpose:
+  Les deux actions d'interface qu'un agent peut déclencher (`dsd/app/ui-actions.md#FR-1`, `FR-2`) : ouvrir un écran
+  et montrer un tableau de bord jetable. Module d'hôte de miryad-core, accessible aux agents par le seul toolset
+  `G_vanyline_ui` (./toolsets.sdd). Il valide sous l'identité de l'appelant puis publie un événement dans la session
+  appelante ; il n'écrit rien.
+
+Owns:
+  ./ui_module.rs
+
+Can modify:
+  ../../../packages/protocol/src/generated/ui-actions.ts
+
+References:
+  ../../../dsd/app/ui-actions.md — `FR-1` à `FR-5`, `DEC-1` à `DEC-3`
+  ./events.sdd — limite de charge d'un événement d'hôte
+  ../dashboards/resolve.sdd — la même règle d'appartenance d'un projet ou d'une sandbox
+  miryad-core `src/lymaille/host_module.sdd`
+
+Exposes:
+  @UI_MODULE: `&str` = `"ui"`.
+  @UiModule — implémente `HostModule` : nom @UI_MODULE, accès `Authenticated`, deux fonctions à un argument map :
+    `open` et `show_dashboard`.
+  @UiNavigate — type ts-rs, charge de l'événement `navigate` : { to: `home` | `project` | `sandbox` | `overview` |
+    `run` | `dashboard` | `settings`, project: `Option<String>`, sandbox: `Option<String>`, run: `Option<i32>`,
+    dashboard: `Option<i32>` }.
+  La charge de l'événement `dashboard.show` est un `DashboardDef` de miryad-core.
+
+Accepts:
+  `open(#{ to, project?, sandbox?, run?, dashboard? })`. `project` exige `project` ; `sandbox` et `overview` exigent
+    `sandbox` (nom K8s) ; `run` exige `run` ; `dashboard` exige `dashboard` ; `home` et `settings` n'exigent rien.
+    Toute clé inconnue est refusée.
+  `show_dashboard(#{ title, layout?, widgets })` : la forme d'un `DashboardDef` ; `layout` absent vaut la grille par
+    défaut de la crate.
+
+Returns:
+  `open` : `#{ opened: "<destination en clair>" }`. `show_dashboard` : `#{ shown: true, widgets: <nombre> }`.
+
+Handles:
+  `open` complète la charge avec le nom du projet quand la destination est une sandbox, un run ou un tableau : le
+    navigateur n'a rien à résoudre.
+  `show_dashboard` valide par `validate_ephemeral` sur l'écran `home`, puis refuse tout type qui n'est pas générique :
+    seuls `bar`, `markdown`, `mermaid`, `pie` et `timeseries` sont acceptés (un widget de domaine dépend de l'écran,
+    que la fonction ne connaît pas).
+  Les lectures en base sont faites depuis la fonction synchrone par `vynil_core::rt::block_on`.
+
+Raises:
+  Erreur rendue au script (`HostCallError`), texte fixe précédé de son identifiant :
+    `VNL-APP-UI-001` pas de session interactive (workflow, widget, sous-agent hors session) ;
+    `VNL-APP-UI-002` destination invalide (champ manquant ou inconnu) ;
+    `VNL-APP-UI-003` objet introuvable ou interdit, sans distinction ;
+    `VNL-APP-UI-004` tableau refusé, suivi du code `MRD-DASHBOARDS-NNN` ou du type refusé ;
+    `VNL-APP-UI-005` événement refusé (charge au-delà de 64 Kio) ou panne de base.
+
+Must:
+  Vérifier l'appartenance sous l'identité de l'appelant (`HostCall::subject`) AVANT de publier.
+  Publier dans la session appelante seulement (`HostSession::emit`).
+
+Must not:
+  Accepter une URL, un chemin ou toute destination hors de l'énumération.
+  Écrire en base ; journaliser le contenu d'un tableau.
+
+Depends on:
+  miryad-core (`lymaille::host_module`, `dashboards`) ; `vynil-core` ; @sea_orm ; ../db/entities/projects.rs,
+  ../db/entities/sandboxes.rs.
+
+Scenario: ouvrir un projet
+  Given une session interactive et un projet `web` de l'appelant
+  When `open(#{ to: "project", project: "web" })`
+  Then un événement `navigate` `{ to: "project", project: "web" }` est publié dans cette session
+
+Scenario: la sandbox porte son projet
+  Given une sandbox `dev` de l'appelant dans le projet `web`
+  When `open(#{ to: "overview", sandbox: "dev" })`
+  Then la charge porte `sandbox: "dev"` et `project: "web"`
+
+Scenario: l'objet d'autrui est introuvable
+  Given un projet, une sandbox, un run et un tableau d'un autre utilisateur
+  When chacun est demandé à `open`
+  Then `VNL-APP-UI-003` à chaque fois et aucun événement
+
+Scenario: destination libre refusée
+  Given `open(#{ to: "https://exemple.invalid" })` puis `open(#{ to: "home", url: "x" })`
+  When les deux sont appelés
+  Then `VNL-APP-UI-002` et aucun événement
+
+Scenario: hors session interactive
+  Given un `HostCall` sans session
+  When l'une ou l'autre fonction est appelée
+  Then `VNL-APP-UI-001`
+
+Scenario: tableau jetable
+  Given un tableau avec un `markdown` et un `bar` valides
+  When `show_dashboard`
+  Then un événement `dashboard.show` portant la définition
+
+Scenario: tableau refusé
+  Given un tableau avec un widget `scripted`, puis un widget `projects`, puis une grille hors bornes
+  When `show_dashboard`
+  Then `VNL-APP-UI-004` à chaque fois, avec la raison, et aucun événement
+
+Tasks:
+  [ ] Tests d'abord, puis `ui_module.rs` et l'export `ui-actions.ts`. Après la montée miryad-core 0.5.0.

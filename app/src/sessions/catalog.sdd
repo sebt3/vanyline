@@ -51,7 +51,8 @@ Must:
     s'exécute jamais dans un contexte de configuration. L'app n'enregistre aucun module d'hôte ni
     aucune entité lisible par les scripts.
   Publier les toolsets (`./toolsets.sdd`, @publier_toolsets) AVANT les contextes, et faire nommer
-    `G_vanyline_resources` par les contextes `G_home` et `G_config` (2026-12-10, `FR-13`, `DEC-12`). Aucun des deux ne
+    `G_vanyline_resources` et `G_vanyline_ui` par les contextes `G_home` et `G_config` (2026-12-10, `FR-13`, `DEC-12`,
+    `dsd/app/ui-actions.md#DEC-3`). Aucun des deux ne
     nomme `G_vanyline_sandbox`. Un contexte publié sans toolset par une version antérieure et non modifié est mis à
     jour par la règle de version de @ensure_catalog_context.
   Ne jamais remplacer une définition créée ou modifiée par un administrateur sous le même nom
@@ -117,7 +118,7 @@ Scenario: les contextes d'écran nomment leur toolset
 Scenario: un catalogue d'avant la montée reçoit ses toolsets
   Given des contextes `G_home` et `G_config` publiés par `vanyline` en version inférieure, sans toolset, non modifiés
   When @ensure_catalog s'exécute
-  Then les deux nomment `G_vanyline_resources`
+  Then les deux nomment `G_vanyline_resources` et `G_vanyline_ui`
 
 Scenario: ouverture selon l'écran (`AC-4`)
   Given quatre ouvertures depuis écran accueil, projet, sandbox et configuration
