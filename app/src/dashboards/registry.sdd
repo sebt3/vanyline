@@ -38,7 +38,7 @@ Exposes:
     (sensible à la casse).
 
 Structure:
-  Table des types livrés (`FR-6` — douze, verbatims) :
+  Table des types livrés (`FR-6` — treize, verbatims ; `timeseries` ajouté le 2026-11-18, `dsd/app/widgets.md#DEC-7`) :
 
   | name         | needs (proj, sand) | source      | config (schéma minimal)                       |
   |--------------|--------------------|-------------|-----------------------------------------------|
@@ -53,6 +53,7 @@ Structure:
   | runs         | (0, 0)             | Runs        | `{days?, max?}` (défauts frontend 14/50)       |
   | scripted     | (0, 0)             | Scripted    | `{script, ttl_secs?}` (`../widgets/*.sdd`)     |
   | sandboxes    | (1, 0)             | Sandboxes   | `{}`                                          |
+  | timeseries   | (0, 0)             | Inline      | `{title?, unit?, series, markers?, thresholds?, source?}` (`../widgets/output.sdd`) |
   | workflows    | (1, 0)             | Workflows   | `{}`                                          |
 
   Les schémas `config` sont DÉCLARATIFS pour le frontend ; la validation d'écriture ne
@@ -62,8 +63,13 @@ Must:
   Ne porter que la SOURCE de données d'un type, jamais son rythme de rafraîchissement : les
     rythmes de `FR-10` (sondage des runs à 10 s tant qu'un run est actif, flux d'états des
     sandboxes) appartiennent au frontend.
-  Lister EXACTEMENT les douze types du tableau, `scripted` compris (`app/widgets`).
-  Marquer scriptables `bar` et `pie` et aucun autre type : un texte (`markdown`) ou un diagramme
+  Lister EXACTEMENT les treize types du tableau, `scripted` compris (`app/widgets`).
+  Séparer dans le tableau les types **génériques** (sources `Inline` et `Scripted` : `bar`, `markdown`,
+    `mermaid`, `pie`, `scripted`, `timeseries`) des types **de domaine** (les autres sources) :
+    un type générique ne dépend d'aucun type de domaine ni de la notion de projet ou de sandbox
+    (`dsd/app/dashboards.md#CON-5`). Les types de domaine sont la partie que l'application fournit ;
+    les génériques sont ceux qu'un autre consommateur du moteur reprendrait tels quels.
+  Marquer scriptables `bar`, `pie` et `timeseries` et aucun autre type : un texte (`markdown`) ou un diagramme
     (`mermaid`) prend son contenu directement dans sa `config`, sans script
     (`dsd/app/widgets.md#DEC-1`).
   Déclarer les besoins conformément au tableau : un widget de besoin `project` rendu hors
@@ -76,16 +82,21 @@ Must not:
     l'écriture ; les clés inconnues dans `config` sont TOÉRÉES (évolution de widget sans
     montée de l'app — les définitiones plus récentes que l'app se lisent, `FR-4`).
 
-Scenario: les douze types standard sont connus
+Scenario: les treize types standard sont connus
   Given le registre
-  When `known` est appelé sur chacun des douze noms du tableau
+  When `known` est appelé sur chacun des treize noms du tableau
   Then chacun rend `Some` avec `needs` et `source` du tableau, et `all()` compte exactement
-    douze entrées dans l'ordre alphabétique
+    treize entrées dans l'ordre alphabétique
 
-Scenario: seuls bar et pie sont scriptables
+Scenario: seuls bar, pie et timeseries sont scriptables
   Given le registre
-  When l'indicateur `scriptable` de chacun des douze types est lu
-  Then il est vrai pour `bar` et `pie` et faux pour tous les autres, `scripted` et `mermaid` compris
+  When l'indicateur `scriptable` de chacun des treize types est lu
+  Then il est vrai pour `bar`, `pie` et `timeseries` et faux pour tous les autres, `scripted` et `mermaid` compris
+
+Scenario: les types génériques ne portent aucun besoin de domaine
+  Given les types de sources `Inline` et `Scripted`
+  When leurs `needs` sont lus
+  Then `(0, 0)` pour chacun (aucun ne suppose un projet ni une sandbox)
 
 Scenario: un nom inconnu rend None sans distinction
   Given n'importe quelle chaîne non listée (« Markdown », "", « widget/chat »)
@@ -104,6 +115,9 @@ Tasks:
     courant (`app/sessions` — le chat n'a pas de sélecteur) ; `OI-1` du DSD (widget vs
     colonne de conversation) peut le retirer de la grille. Ratifier avec la vague D/G3.
 
+  [ ] Type `timeseries` (source `Inline`, scriptable) ; séparation génériques / domaine ; les trois
+    Scenarios ci-dessus (décidé 2026-11-18, `dsd/app/widgets.md#DEC-7`, `dsd/app/dashboards.md#CON-5`).
+
 Done when:
-  Les trois Scenarios ont leurs tests ; le tableau est relu contre `FR-6` à chaque
+  Les quatre Scenarios ont leurs tests ; le tableau est relu contre `FR-6` à chaque
     ouverture de Solution de widgets (`app/widgets`).

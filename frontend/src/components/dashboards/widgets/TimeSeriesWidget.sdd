@@ -1,0 +1,63 @@
+Spec: TimeSeriesWidget — widget `timeseries`
+
+Platform: TypeScript/Vue 3/@nuxt/ui
+
+Purpose:
+  Le widget graphique `timeseries` (`dsd/app/widgets.md#DEC-7`, `FR-8`) : rend, avec ECharts (chargé à la demande, `DEC-4`), une ou
+  plusieurs séries `[t, v]` figées, avec leurs repères et seuils. Il **ne rafraîchit rien et n'interroge aucune source** : il rend la
+  donnée reçue, qu'elle vienne de la `config` d'un widget ou de la sortie d'un script (`ScriptedWidget`). Contrat de la `config` :
+  `app/src/widgets/output.sdd` (grammaire fermée).
+
+Owns:
+  ./TimeSeriesWidget.vue
+
+Can read:
+  ../useDashboardData.sdd
+  ../widgetRegistry.sdd
+  ../DashboardRenderer.sdd
+  ./ChartWidget.sdd
+
+Exposes:
+  TimeSeriesWidget — props : `config` `{ title?, unit?, series, markers?, thresholds?, source? }`.
+
+Handles:
+  Grammaire fermée : toute autre forme (clé inconnue, `t` non croissant, `v` ni nombre fini ni `null`, bornes dépassées : 20 séries, 2 000 points
+    par série, 50 repères) produit un emplacement d'erreur lisible, jamais un rendu partiel. Un `null` est un trou (la ligne s'interrompt, elle
+    ne relie pas). Axe du temps en UTC avec l'heure locale en infobulle ; l'unité s'affiche sur l'axe des valeurs.
+  `markers` : lignes verticales étiquetées ; `thresholds` : lignes horizontales étiquetées. `source` (provenance) est affichée comme texte
+    sous le graphique (type, requête, plage), **jamais** interprétée ni cliquable.
+  Rendu accessible : un résumé textuel (nombre de séries, plage de temps, minimum et maximum par série) accompagne le graphique ; thème
+    clair/sombre ; données jamais interprétées comme du code.
+
+Must:
+  Ne rien charger d'externe : ECharts est une dépendance locale chargée à la demande, avec la même liste blanche de types de série que
+    `ChartWidget` (`line` ajouté), sans fonction dans les options (`DEC-4`).
+  Rester utilisable à 360 px, sans défilement horizontal ; le défilement est interne au widget (`layout.sdd`).
+  Passer par `useDashboardData()` pour toute donnée partagée (`FR-10`) ; ne jamais appeler la sandbox directement.
+
+Must not:
+  Contenir un secret, un jeton ou le contenu d'un script ; interpréter une valeur de `config` comme du HTML ou du code ; interroger une source
+    de métriques ; rafraîchir ou recalculer la donnée reçue.
+
+Scenario: une série avec un trou
+  Given une série de trois points dont le deuxième vaut `null`
+  When le widget s'affiche
+  Then une ligne interrompue au point manquant et un résumé textuel
+
+Scenario: repères et seuils
+  Given un `marker` à un instant de la plage et un `threshold`
+  When le widget s'affiche
+  Then une ligne verticale étiquetée et une ligne horizontale étiquetée
+
+Scenario: provenance rendue comme texte
+  Given un `source` dont la requête contient du balisage
+  When le widget s'affiche
+  Then la requête apparaît comme texte brut, sans lien ni interprétation
+
+Scenario: forme invalide
+  Given des `t` non croissants
+  When le widget s'affiche
+  Then un emplacement d'erreur, pas de plantage
+
+Tasks:
+  [ ] `TimeSeriesWidget.vue` et ses tests (un test par Scenario) ; l'entrée du registre frontend (`../widgetRegistry.sdd`).

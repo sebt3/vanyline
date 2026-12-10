@@ -36,6 +36,10 @@ Must:
 
 Must not:
   Interroger l'API ; lire un secret ; exécuter un script.
+  Importer un widget de domaine (ProjectsWidget, SandboxesWidget, WorkflowsWidget, RunsWidget, CodeHealthWidget, ChatWidget,
+    DashboardsWidget) ni en référencer un par son nom : le moteur ne connaît que le registre (`./widgetRegistry.sdd`), où les widgets de
+    domaine s'enregistrent (`dsd/app/dashboards.md#CON-5`). Un test vérifie qu'aucun import de ce moteur (`DashboardRenderer.vue`,
+    `WidgetFrame.vue`) ne pointe vers le dossier des widgets de domaine.
 
 Scenario: placement sur la grille
   Given trois widgets aux coordonnées `x`, `y`, `w`, `h`

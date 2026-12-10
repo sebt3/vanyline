@@ -79,6 +79,13 @@ Hors périmètre :
 - **CON-4:** Les phases de sandbox arrivent par le WebSocket `/api/ws/sandbox-state` ; ce flux reste la source des widgets
   « sandboxes » tant que `app/sessions` et lui coexistent.
     - **Source:** `app/src/ws/sandbox_state.rs`
+- **CON-5:** Le **noyau** du moteur de tableaux — modèle d'une définition, registre, moteur de rendu, contrat de sortie des widgets, widgets
+  génériques (`bar`, `pie`, `timeseries`, `markdown`, `mermaid`, `scripted`) — **ne dépend d'aucun widget de domaine** (projets, sandboxes,
+  workflows, runs, santé du code, chat) : les widgets de domaine s'y **enregistrent**, le noyau ne les importe pas. Le registre est le seul
+  point où les deux se rencontrent. Cette frontière rend possible, sans réécriture, la reprise du noyau par un autre consommateur (un autre
+  composant du projet, ou son extraction en bibliothèque) ; elle n'est pas, ici, une décision d'extraire. **Limite connue :** le contexte d'un
+  écran est aujourd'hui typé domaine (`project`, `sandbox`) ; le généraliser (table nommée) est à faire à l'extraction, pas avant.
+    - **Source:** décision du développeur principal, 2026-11-18
 
 ## Exigences fonctionnelles
 

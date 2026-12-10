@@ -3,7 +3,7 @@ Spec: widgetRegistry — registre frontend des types de widget
 Platform: TypeScript/Vue 3
 
 Purpose:
-  Le registre `type → composant` du moteur de tableaux (`dsd/app/dashboards.md#FR-4`, `FR-6`, `DEC-1`) : pour chacun des douze types livrés
+  Le registre `type → composant` du moteur de tableaux (`dsd/app/dashboards.md#FR-4`, `FR-6`, `DEC-1`) : pour chacun des treize types livrés
   par l'app (`app/src/dashboards/registry.sdd`), le composant qui le rend, le contexte qu'il exige (`needs`) et sa source de données. Le moteur
   place les widgets et ne connaît rien de leur contenu ; un type inconnu est un emplacement d'erreur (`FR-4`, `AC-5`).
 
@@ -15,18 +15,20 @@ Can read:
   /app/src/dashboards/registry.sdd
 
 Exposes:
-  `WIDGET_TYPES` : `bar`, `chat`, `code-health`, `dashboards`, `markdown`, `mermaid`, `pie`, `projects`, `runs`, `sandboxes`, `scripted`, `workflows`
-    avec `{ component, needs: { project, sandbox }, source }` (mêmes valeurs que le registre de l'app).
+  `WIDGET_TYPES` : `bar`, `chat`, `code-health`, `dashboards`, `markdown`, `mermaid`, `pie`, `projects`, `runs`, `sandboxes`, `scripted`, `timeseries`,
+    `workflows` avec `{ component, needs: { project, sandbox }, source }` (mêmes valeurs que le registre de l'app).
   `lookup(type)` -> entrée ou `undefined` ; `canMount(type, ctx)` : faux quand le contexte exigé (projet, sandbox) manque.
 
 Must:
+  Être le **seul** point du frontend où les widgets de domaine rencontrent le moteur (`dsd/app/dashboards.md#CON-5`) : la table distingue les
+    types génériques (`bar`, `markdown`, `mermaid`, `pie`, `scripted`, `timeseries`) des types de domaine, comme le registre de l'app.
   Charger les composants lourds (`bar`/`pie`/`mermaid`) à la demande (import dynamique), jamais au démarrage.
   Rester aligné sur le registre de l'app : un test de contrat compare la liste des noms aux types exportés par `app` (ts-rs).
 
-Scenario: douze types connus
+Scenario: treize types connus
   Given le registre
   When on le parcourt
-  Then les douze noms de l'app, avec leurs `needs`
+  Then les treize noms de l'app, avec leurs `needs`
 
 Scenario: type inconnu
   Given `lookup("hologramme")`

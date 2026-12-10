@@ -24,6 +24,15 @@ Exposes:
     - `bar` et `pie` : `config` est un objet dont `data` est un tableau de `{label: chaîne,
       value: nombre fini}` ; `title`, s'il est présent, est une chaîne. Les autres clés sont
       refusées.
+    - `timeseries` (`dsd/app/widgets.md#DEC-7`) : `config` est un objet fermé
+      `{title?, unit?, series, markers?, thresholds?, source?}`. `series` : tableau non vide
+      d'objets `{name: chaîne, labels?: objet chaîne→chaîne, points}` ; `points` : tableau de
+      `[t, v]` avec `t` entier (millisecondes UTC) strictement croissant dans la série et `v`
+      nombre fini ou `null`. `markers` : `{at: entier, label: chaîne}` ; `thresholds` :
+      `{value: nombre fini, label: chaîne}` ; `source` : `{kind, query, from, to}`
+      (chaînes, `from` et `to` entiers) — provenance descriptive, jamais interprétée.
+      Bornes : 20 séries, 2 000 points par série, 50 repères (markers + thresholds) ; au-delà,
+      refus (jamais de troncature). `title` et `unit`, s'ils sont présents, sont des chaînes.
 
 Must:
   Refuser avec @OutputError toute valeur qui n'est pas un objet à exactement les clés `type` et `config` (toute autre clé au niveau supérieur est refusée, jamais ignorée : grammaire fermée, comme `config`) ; un `type`
@@ -49,6 +58,20 @@ Scenario: les sorties hors contrat sont refusées
   When @validate_output est appelée sur chacune
   Then chacune rend une @OutputError au message fixe
 
+Scenario: une série temporelle conforme passe
+  Given `{type: "timeseries", config: {unit: "%", series: [{name: "cpu", labels: {pod: "a"},
+    points: [[1000, 0.4], [2000, null], [3000, 0.6]]}], markers: [{at: 2000, label: "incident"}],
+    thresholds: [{value: 0.9, label: "seuil"}]}}`
+  When @validate_output est appelée
+  Then `Ok`, la sortie est identique à l'entrée (le `null` est un trou, conservé)
+
+Scenario: les séries temporelles hors contrat sont refusées
+  Given une `series` vide, des `t` non croissants ou non entiers, un `v` non fini ou chaîne, 21 séries,
+    une série de 2 001 points, 51 repères, un `source` dont `from` est une chaîne, une clé inconnue dans
+    `config` ou dans une série
+  When @validate_output est appelée sur chacune
+  Then chacune rend une @OutputError au message fixe, sans troncature
+
 Depends on:
   ../dashboards/registry.rs, ./model.rs, @serde_json.
 
@@ -57,6 +80,10 @@ Tasks:
     la grammaire de `bar` et `pie` est `{title?, data}` seulement, la configuration d'affichage
     (unité, orientation, couleurs…) s'ajoute quand un besoin apparaît.
   [x] `output.rs` : @validate_output et ses tests.
+  [ ] Décidé 2026-11-18 (`dsd/app/widgets.md#DEC-7`) : type `timeseries`, série figée, `config`
+    fermée ; les bornes (20 séries, 2 000 points, 50 repères) sont un choix posé le 2026-11-18, à valider.
+  [ ] `output.rs` : grammaire `timeseries` dans @validate_output et ses tests (les deux Scenarios
+    `timeseries`) ; le registre (`../dashboards/registry.sdd`) marque le type scriptable.
 
 Done when:
-  Les deux Scenarios ont leurs tests ; aucune dépendance de schéma JSON n'est ajoutée.
+  Les quatre Scenarios ont leurs tests ; aucune dépendance de schéma JSON n'est ajoutée.

@@ -40,7 +40,7 @@ Hors périmètre :
 - le tableau éphémère et sa présentation par le LLM : `app/ui-actions` ;
 - un éditeur de script : la première version édite le script en texte dans la définition (`app/dashboards#DEC-6`) ;
 - les widgets d'**action** (un bouton qui agit : valider une MR, relancer un run…) : voulus à terme, non ouverts ici (`OI-5`) ;
-- les types de graphique au-delà de `bar` et `pie` (séries temporelles, tables…) : le chemin existe (`DEC-5`), ils s'ouvrent un à un ;
+- les types de graphique au-delà de `bar`, `pie` et `timeseries` (`DEC-7`) (tables, logs…) : le chemin existe (`DEC-5`), ils s'ouvrent un à un ;
 - un markdown ou un diagramme **calculé** par un script : en première version, ces deux widgets prennent leur contenu directement (`OI-8`) ;
 
 ## Contexte applicable du domaine
@@ -118,7 +118,7 @@ Hors périmètre :
     - **Verified by:** `AC-2`
 
 - **FR-4 - MUST:** Le script rend une map `{type, config}` : `type` est un type de widget **graphique** que le registre marque comme
-  scriptable (aujourd'hui `bar` et `pie`) ; `config` porte les données du graphique et, au besoin, un peu de configuration d'affichage ;
+  scriptable (aujourd'hui `bar`, `pie` et `timeseries`, `DEC-7`) ; `config` porte les données du graphique et, au besoin, un peu de configuration d'affichage ;
   elle est validée contre le schéma de ce type au registre — grammaire réellement vérifiée. Toute autre sortie, y compris un type qui n'est
   pas graphique (`markdown`, `mermaid`), est une erreur d'exécution, jamais affichée telle quelle ni corrigée. Une sortie plus grosse que
   le plafond du `ScriptRunner` est refusée (erreur typée), jamais tronquée.
@@ -147,7 +147,7 @@ Hors périmètre :
     - **Source:** `app/dashboards#FR-4` ; convention du projet
     - **Verified by:** `AC-3`
 
-- **FR-8 - MUST:** Le frontend rend les widgets à données en ligne par des composants ordinaires du registre de rendu : `bar` et `pie` par
+- **FR-8 - MUST:** Le frontend rend les widgets à données en ligne par des composants ordinaires du registre de rendu : `bar`, `pie` et `timeseries` par
   ECharts (options JSON uniquement), `markdown` sans HTML brut, `mermaid` par Mermaid en `securityLevel: strict`. `markdown` et `mermaid`
   prennent leur contenu en paramètre (`config.text`, `config.source`), sans script. Un type inconnu du frontend est un emplacement d'erreur
   lisible.
@@ -241,6 +241,28 @@ Hors périmètre :
       l'utilisateur authentifié. Un client ne peut donc ni exécuter un script arbitraire ni exécuter celui d'autrui.
     - **Source:** `app#BR-4`, `app/dashboards#CON-2`
 
+- **DEC-7 - Le type `timeseries` : une série extraite et figée, pas une requête vivante**
+    - **Context:** un deuxième consommateur du contrat de sortie est prévu (le bot de supervision de clusters, dont les « faits » d'un
+      incident sont des extractions de séries Mimir ou de logs Loki, purgées à la source passé un délai). Il impose de pouvoir rendre une
+      série que la source n'a plus.
+    - **Decision:** `timeseries` est un type graphique scriptable à `config` fermée : `{title?, unit?, series, markers?, thresholds?, source?}`.
+      Une série est `{name, labels?, points}` ; un point est `[t, v]` avec `t` un entier en millisecondes depuis l'époque (UTC, strictement
+      croissant dans la série) et `v` un nombre fini ou `null` (trou). `markers` sont des repères verticaux `{at, label}` (début d'un incident,
+      déploiement) ; `thresholds` des repères horizontaux `{value, label}`. `source` est une **provenance descriptive**, rendue comme du texte :
+      `{kind, query, from, to}` — jamais exécutée, jamais un lien de rafraîchissement. Le widget **ne rafraîchit rien** : il rend la donnée
+      reçue. Un script qui interroge une source vivante (outil MCP) la rend à chaque exécution, avec le cache de `FR-6`.
+    - **Bornes (choix posé le 2026-11-18, à valider) :** au plus 20 séries, 2 000 points par série, 50 repères ; dépassement refusé
+      (`FR-4`), jamais tronqué ni sous-échantillonné par l'application — le sous-échantillonnage est la responsabilité de celui qui
+      produit la série.
+    - **Alternatives:** un type par source (PromQL, LogQL…) (écarté : le contrat de sortie reste indépendant de la source) ; une requête
+      portée par la `config` et exécutée par l'application (écarté : une preuve doit rester identique après la purge de la source, et
+      l'application ne parle à aucune source de métriques) ; sous-échantillonnage par l'application (écarté : le choix de l'agrégation
+      appartient au producteur, qui connaît la sémantique de la série).
+    - **Consequences:** les logs ne sont pas une série : un type d'affichage de lignes est un autre type (`OI-9`). Le rendu passe par ECharts
+      (`DEC-4`), liste blanche de séries à étendre à `line`. Le même contrat sert vanyline (durées de runs, tendance de santé du code) et un
+      consommateur extérieur sans changement.
+    - **Source:** décision du développeur principal, 2026-11-18 (principe : faits figés dans le temps) ; bornes à valider
+
 ## Réalisation SpecDD
 
 Specs à créer ou à amender (une spec par fichier) :
@@ -254,7 +276,7 @@ Specs à créer ou à amender (une spec par fichier) :
 - `app/src/config.sdd`, `app/src/api/mod.sdd`, `app/src/main.sdd`, `app/src/error.sdd` : configuration des plafonds, route, montage du
   `ScriptRunner` (registre des ressources et des modules d'hôte), variantes `VNL-APP-WDG-*`.
 - `packages/protocol` : types de la réponse d'exécution (générés par ts-rs).
-- Frontend : composants `bar`, `pie` (ECharts), `markdown` et `mermaid` du registre de rendu ; hôte de widget scripté (états prêt, en cours, échec ;
+- Frontend : composants `bar`, `pie`, `timeseries` (ECharts), `markdown` et `mermaid` du registre de rendu ; hôte de widget scripté (états prêt, en cours, échec ;
   actualisation et interruption) ; une spec par composant.
 
 ## Acceptation et vérification
@@ -300,6 +322,9 @@ Specs à créer ou à amender (une spec par fichier) :
   markdown » ; la première version le restreint aux graphiques (instruction du 2026-11-13 : le texte d'un widget `markdown` est un paramètre,
   pas le produit d'un script). Un texte calculé à partir d'un MCP (une liste de MR ouvertes en tableau markdown) n'est donc pas possible.
   **TBD :** à rouvrir si le besoin apparaît ; amendement de `app#FR-4` à confirmer.
+- **OI-9 - Affichage de lignes de logs.** Une preuve de type log n'est pas une série (`DEC-7`) : elle demande un type d'affichage de lignes
+  (horodatage, niveau, texte ; recherche, volume borné, masquage fait à la source). **TBD :** à ouvrir avec le consommateur qui en a besoin, pas
+  avant.
 
 ## Références
 
