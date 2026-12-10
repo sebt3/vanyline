@@ -22,6 +22,7 @@ Owns:
 Can read:
   ../workflows/workflows.sdd
   ../../api/workflowsClient.sdd
+  ../../api/vscode.sdd
   ../../frontend.sdd
 
 Exposes:
@@ -80,6 +81,15 @@ Must:
     toolchains, actions « Ouvrir l'IDE » / « Vue d'ensemble » / suspendre ou reprendre), puis
     WORKFLOWS et RUNS côte à côte à partir de `md`, empilés en dessous. Les états utilisent
     `--ok`/`--warn`/`--err` accompagnés d'un libellé texte (jamais la couleur seule).
+
+  VS Code (/dsd/sandbox/vscode.md, FR-11). Le formulaire de création de sandbox porte une case
+    « VS Code », décochée à chaque ouverture ; cochée, le corps envoyé porte `vscode: true`,
+    sinon le champ est absent.
+  La carte d'une sandbox dont `spec.vscode` est vrai porte un bouton « VS Code » (nom accessible
+    « Ouvrir dans VS Code »), absent des autres cartes. Il suit la règle du bouton « IDE » :
+    désactivé avec explication si la sandbox n'est pas `Running` ou sous `lg`. Il appelle
+    `openInVsCode` (../../api/vscode.sdd) sans déclencher le clic de la carte ; un échec
+    s'affiche dans le message d'erreur d'action de l'écran.
 
 Must not:
   Calculer un statut de run côté client : il vient de l'API.
@@ -160,7 +170,33 @@ Scenario: assistant_dans_le_panneau_commun
   When l'utilisateur clique sur « Assistant »
   Then un `AssistantPanel` s'ouvre et contient `ContextChat` du contexte de l'écran
 
+Scenario: creation_avec_vscode
+  Given le formulaire de création de sandbox
+  When l'utilisateur crée une sandbox case « VS Code » cochée, puis une autre sans la cocher
+  Then le premier corps porte `vscode: true`, le second n'a pas de champ `vscode`
+
+Scenario: bouton_vscode_selon_la_sandbox
+  Given sur 1280 px une sandbox `Running` avec `vscode`, une `Running` sans, et une suspendue avec
+  When la liste s'affiche
+  Then la première a le bouton actif, la deuxième n'en a pas, la troisième l'a désactivé avec explication
+
+Scenario: bouton_vscode_petit_ecran
+  Given une sandbox `Running` avec `vscode` sur une fenêtre de 800 px
+  When la liste s'affiche
+  Then le bouton est désactivé avec explication
+
+Scenario: bouton_vscode_ouvre
+  Given une sandbox `Running` avec `vscode`
+  When l'utilisateur clique sur « VS Code »
+  Then `openInVsCode` est appelée avec son nom et aucune navigation de la carte n'a lieu
+
+Scenario: echec_d_ouverture_vscode
+  Given `openInVsCode` qui échoue
+  When l'utilisateur clique sur « VS Code »
+  Then le message de l'erreur est affiché
+
 Tasks:
+  [ ] VS Code : case à la création et bouton sur les cartes, tests des Scenario `*vscode*`.
   [ ] Retiré en G7 avec `HomeDashboard.vue` et `ProjectDashboard.vue` : remplacé par `./DashboardScreen.sdd`, `./DashboardRenderer.sdd`, `./useDashboardData.sdd` et les specs de `./widgets/` ; `viewport.ts` (seuils d'écran) est conservé (à déplacer sous sa propre spec si besoin).
   [x] Refonte UI 2026-10-21 (lot 2, validé : 550 tests frontend, check, build, lint specs verts) :
     cartes (accueil), cartes de sandboxes et grille workflows/runs (projet), `AssistantPanel`,

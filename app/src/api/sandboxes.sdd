@@ -148,7 +148,9 @@ Accepts:
   - @create_sandbox : JSON plat `{"name": …, "project": …, "branch": …}` requis ;
     optionnels (défauts serde de @SandboxSpec, ../../../crds/src/lib.rs) : `toolchains`
     (défaut `[]`), `image` (défaut @None), `resources` (K8s @ResourceRequirements brut
-    accepté sans filtrage), `egress` (défaut `[]`), `suspended` (défaut `false`) —
+    accepté sans filtrage), `egress` (défaut `[]`), `suspended` (défaut `false`),
+    `vscode` (défaut `false` : active VS Code, /dsd/sandbox/vscode.md ; relu dans `spec.vscode`
+    des lectures ; l'ouverture réutilise @ws_ticket, sans route propre) —
     créer une sandbox déjà suspendue est donc possible par le body, sans filtre ici.
     Rejet JSON (syntaxe, type, clé absente, @Content-Type non `application/json`) :
     @JsonRejection d'axum, AVANT le handler, statut hors contrat de CE fichier — jamais
@@ -451,6 +453,11 @@ Scenario: creation_valide_retourne_201_et_le_cr_cree
     `spec.branch == "main"` et `spec.toolchains[0].image` posé, `spec.suspended` absent
     du body vaut `false` par défaut serde
 
+Scenario: creation_avec_vscode
+  Given les corps `{"name":"s","project":"p","branch":"main","vscode":true}` puis le même sans `vscode`
+  When ils sont désérialisés en @CreateSandboxBody
+  Then `spec.vscode` vaut `true` puis `false`
+
 Scenario: creation_sur_projet_d_autre_owner_est_refusee_sans_ecriture
   Given le projet `p-bob` d'owner `bob` et alice authentifiée
   When @create_sandbox reçoit `{"name":"s","project":"p-bob","branch":"main"}`
@@ -614,6 +621,8 @@ Depends on:
     `../../../tooling.sdd` (harnais clippy/fmt).
 
 Tasks:
+  [ ] VS Code : test du Scenario `creation_avec_vscode` (aucun changement de code attendu : le
+    champ passe par le `flatten` de @SandboxSpec).
   [ ] Erreurs du relais (revue 2026-10-14) : `error_for_status()?` / `RequestError` sur
     `ws_ticket` et `git_proxy` peut exposer l'URL interne de la sandbox au navigateur —
     vérifier la conversion `AppError` et ne rendre qu'un identifiant `VNL-SBX-*` opaque.

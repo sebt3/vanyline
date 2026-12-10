@@ -13,6 +13,7 @@ Can read:
   ../useDashboardData.sdd
   ../widgetRegistry.sdd
   ../DashboardRenderer.sdd
+  ../../../api/vscode.sdd
 
 Exposes:
   SandboxesWidget — `config` `{}` ; exige un projet.
@@ -21,6 +22,8 @@ Handles:
   Création de sandbox désactivée avec l'étape « Clone du projet en cours — la création de sandbox sera disponible une fois terminé. » tant que le projet
   n'est pas cloné ; elle s'active sans rechargement à `cloned: true`. Chaque sandbox : nom, branche, phase, toolchains, actions « Ouvrir l'IDE » (désactivée avec
   explication sous 1024 px) et « Vue d'ensemble », suspendre ou reprendre. Le nom de CR de la sandbox (`cr_name`) est celui des liens et de la résolution.
+  VS Code, comme `../dashboards.sdd` : case « VS Code » (décochée) à la création, et bouton « VS Code » sur les sandboxes dont `spec.vscode` est vrai, désactivé hors `Running` ou sous
+  1024 px, qui appelle `openInVsCode`.
 
 Must:
   Les phases viennent du flux d'états, jamais d'un calcul client.
@@ -44,6 +47,11 @@ Scenario: création bloquée tant que le clone n'est pas fait
   Given un projet à `cloned: false`
   When le widget s'affiche, puis le projet devient cloné
   Then le bouton de création est désactivé avec le message, puis actif sans nouveau montage
+
+Scenario: ouverture dans VS Code
+  Given une sandbox `Running` avec `vscode` et une sans, à 1280 px
+  When le widget s'affiche et que l'utilisateur clique sur « VS Code »
+  Then seule la première a le bouton, et `openInVsCode` est appelée avec son nom
 
 Tasks:
   [ ] `SandboxesWidget.vue` et ses tests (un test par Scenario) — G6.

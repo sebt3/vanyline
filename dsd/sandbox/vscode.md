@@ -8,7 +8,7 @@ pod ; le serveur de la sandbox le relaie sur son port principal sous `/vscode/`,
 unique contre un cookie de session.
 
 Statut : **proposition** (2026-12-10). Image, CRD, controller et serveur de la sandbox implémentés ; les specs de
-l'app et du frontend restent à écrire.
+l'app et du frontend sont rédigées, à relire.
 
 ## Problème et objectif
 
@@ -145,8 +145,8 @@ Hors périmètre, par décision :
     - **Verified by:** `AC-6`
 
 - **FR-11 - MUST:** L'interface web propose « Ouvrir dans VS Code » sur une sandbox en cours d'exécution dont l'option
-  est active, et ouvre VS Code dans un nouvel onglet avec un ticket frais. L'option se choisit à la création de la
-  sandbox.
+  est active, et ouvre VS Code dans un nouvel onglet avec un ticket frais. Comme l'IDE, le bouton est désactivé sous
+  1024 px de large. L'option se choisit à la création de la sandbox.
     - **Source:** décision du développeur, 2026-12-10
     - **Verified by:** `AC-7`
 
@@ -236,8 +236,9 @@ Dans l'ordre. Les points 1 à 4 sont implémentés.
    (`--vscode-image`).
 4. Sandbox : `sandbox/src/vscode/` (`mod.sdd`, `session.sdd`, `process.sdd`, `proxy.sdd`) ; amendements de
    `sandbox/src/lib.sdd`, `config.sdd` et `main.sdd`.
-5. App : `app/src/api/sandboxes.sdd` (champ à la création et dans la lecture).
-6. Frontend : case à la création, bouton d'ouverture.
+5. App : `app/src/api/sandboxes.sdd` (champ à la création et dans la lecture ; le relais de ticket existant suffit).
+6. Frontend : `frontend/src/api/vscode.sdd` (ouverture) ; case et bouton dans `components/dashboards/dashboards.sdd` et
+   `components/sandbox/sandbox-overview.sdd`, reportés dans `widgets/SandboxesWidget.sdd` qui les remplacera.
 
 `sandbox/access` gagne une voie d'entrée : à mettre à jour avec les specs.
 

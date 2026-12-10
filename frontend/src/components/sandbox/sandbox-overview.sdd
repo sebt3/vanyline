@@ -18,6 +18,7 @@ Owns:
 Can read:
   ../workflows/workflows.sdd
   ../../api/workflowsClient.sdd
+  ../../api/vscode.sdd
   ../../frontend.sdd
   /sandbox/src/health.sdd
   /health/src/report.sdd
@@ -56,6 +57,11 @@ Must:
     (« N vérification(s) à corriger » ou « Tout est vert »), puis une grille de vignettes par
     vérification (Tests, Clippy/lint, Format, Couverture) avec état + libellé texte. Jetons de
     `theme.css` uniquement.
+
+  Quand `spec.vscode` de la sandbox est vrai, proposer dans l'en-tête « Ouvrir dans VS Code »,
+    désactivé avec explication si la phase n'est pas `Running` ou sous `lg`. Il appelle
+    `openInVsCode` (../../api/vscode.sdd) ; un échec s'affiche sous l'en-tête. Sans `spec.vscode`,
+    rien n'apparaît. Ouvrir cet onglet est une navigation, pas un appel à la sandbox.
 
 Must not:
   Contenir un éditeur, un terminal ou un explorateur de fichiers.
@@ -139,7 +145,18 @@ Scenario: synthese_de_sante
   Then la phrase de synthèse annonce une vérification à corriger et la vignette lint porte « 3 »
     avec un état textuel
 
+Scenario: ouvrir_dans_vscode
+  Given une sandbox `Running` avec `vscode` sur 1280 px
+  When l'utilisateur clique sur « Ouvrir dans VS Code »
+  Then `openInVsCode` est appelée avec son nom
+
+Scenario: vscode_absent_ou_indisponible
+  Given une sandbox sans `vscode`, puis une avec `vscode` mais suspendue, puis une `Running` avec `vscode` sur 800 px
+  When SandboxOverview s'affiche
+  Then aucun bouton, puis un bouton désactivé avec explication dans les deux derniers cas
+
 Tasks:
+  [ ] VS Code : bouton d'en-tête, tests des Scenario `*vscode*`.
   [ ] Retiré en G7 avec `SandboxOverview.vue` : la vue d'ensemble de sandbox est le tableau `scope = sandbox` rendu par `DashboardScreen` (widgets `code-health`, `workflows`, `runs`, `chat`) ; son contenu santé vit dans `../dashboards/widgets/CodeHealthWidget.sdd`.
   [x] Refonte UI 2026-10-21 (lot 3, validé : 554 tests frontend, check, build, lint specs verts) :
     onglets mobiles, grille ≥ md, synthèse de santé. Arbitrages : la vignette Tests montre l'état

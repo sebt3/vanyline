@@ -1,0 +1,69 @@
+Spec: vscode — ouvrir une sandbox dans VS Code
+
+Platform: TypeScript
+
+Purpose:
+  L'unique chemin par lequel le frontend ouvre VS Code sur une sandbox
+  (/dsd/sandbox/vscode.md, FR-11) : demander un ticket à usage unique à l'app, puis envoyer un
+  nouvel onglet sur la sandbox, qui échange ce ticket contre sa session
+  (/sandbox/src/vscode/mod.sdd). Les écrans qui proposent le bouton passent tous par ici.
+
+Owns:
+  ./vscode.ts
+  ./vscode.spec.ts
+
+Can read:
+  ./client.sdd
+  ./sandboxWs.ts
+  /app/src/api/sandboxes.sdd
+
+Exposes:
+  openInVsCode(sandboxName: string) -> Promise<void>.
+  PopupBlocked — erreur levée quand le navigateur refuse d'ouvrir l'onglet ; son message,
+    affichable tel quel : « Le navigateur a bloqué l'ouverture de l'onglet. Autorisez les
+    fenêtres surgissantes pour ce site. »
+
+Must:
+  Ouvrir l'onglet vide (`window.open('about:blank', '_blank')`) AVANT tout `await` : ouvert après
+    la réponse du ticket, il serait bloqué comme fenêtre surgissante.
+  Lever @PopupBlocked si `window.open` rend `null`, sans demander de ticket.
+  Couper le lien vers la page d'origine (`tab.opener = null`) : l'onglet va sur une autre origine,
+    qui exécute des extensions tierces.
+  Demander `POST /api/sandboxes/{name}/ws-ticket` (nom encodé), un ticket neuf à chaque appel.
+  Envoyer l'onglet sur `https://{wsHost}/vscode/?ticket={ticket encodé}` par
+    `location.replace`.
+  En cas d'échec du ticket, fermer l'onglet et relancer l'erreur telle quelle (`ApiError`).
+
+Must not:
+  Journaliser ou conserver le ticket ou l'URL qui le porte.
+  Appeler la sandbox par `fetch` ou WebSocket : la seule interaction est la navigation de l'onglet.
+  Passer `noopener` à `window.open` : il rendrait `null` et l'onglet ne pourrait plus être dirigé.
+
+Depends on:
+  ./client.ts — @createApiClient, @ApiError
+
+Tasks:
+  [ ] Écrire les tests des Scenario, les voir échouer, implémenter.
+
+Done when:
+  Chaque Scenario a un test vert portant son titre.
+
+Scenario: ouverture_avec_un_ticket_frais
+  Given une API qui rend `{ "ticket": "t1", "wsHost": "s1.sandboxes.app.example.com" }`
+  When `openInVsCode("s1")`
+  Then l'onglet est ouvert, son `opener` est nul, et il est dirigé sur `https://s1.sandboxes.app.example.com/vscode/?ticket=t1`
+
+Scenario: onglet_ouvert_avant_la_reponse
+  Given une API dont la réponse n'est pas encore arrivée
+  When `openInVsCode("s1")` est appelée
+  Then `window.open` a déjà été appelé
+
+Scenario: fenetre_bloquee
+  Given `window.open` qui rend `null`
+  When `openInVsCode("s1")`
+  Then elle échoue avec @PopupBlocked et aucun ticket n'est demandé
+
+Scenario: ticket_refuse
+  Given une API qui répond `409` `VNL-SBX-001`
+  When `openInVsCode("s1")`
+  Then l'onglet est fermé et l'`ApiError` est relancée
