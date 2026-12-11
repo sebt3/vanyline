@@ -84,9 +84,11 @@ Scenario: chaque écran agit par ses toolsets (`AC-9`)
     sandbox, et n'existe pas sur les deux autres ; aucune des trois n'a d'avis « toolset omitted »
 
 Tasks:
-  [ ] Montée 0.5.0 (2026-12-10) : bump des dépendances, compilation, puis test du Scenario `AC-9` (le premier qui
+  [x] Montée 0.5.0 (2026-12-10) : bump des dépendances, compilation, puis test du Scenario `AC-9` (le premier qui
     assemble une vraie session : sans lui des agents sans aucun outil passent la batterie au vert). Dépend de
     `./toolsets.sdd`, `./catalog.sdd`, `./host.sdd`.
+  [ ] miryad-core corrigé (sebt3/miryad-core#118, bloque la fusion de la montée, 2026-12-11) : monter la version, puis un test qu'un non-admin
+    ne peut ni activer ni assembler un toolset qui dépend du module brut `host`.
   [x] Bump miryad-core 0.4.0 / lymaille 0.3 (2026-11-16) : `ManagerDeps` gagne `turn_lock`
     (laissé absent, mono-réplique) ; les contournements des tickets livrés (#70 à #82) se retirent
     dans les specs concernées, pas ici.

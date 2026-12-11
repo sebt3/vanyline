@@ -461,8 +461,9 @@ mod tests {
         expected_schemas.sort_unstable();
         expected_schemas.dedup();
         assert_eq!(doc_schemas, expected_schemas);
-        // Les dix `Model` lymaille se télescopent sous le nom `Model` (voir `main.sdd`).
-        assert!(doc_schemas.iter().any(|name| name == "Model"));
+        // miryad-core 0.5.0 : les `Model` des ressources ne se télescopent plus sous un nom
+        // unique — chaque schéma porte son nom propre (AgentModel, ToolsetModel, …), déjà
+        // couverts par l'union ci-dessus. (main.sdd, montée 0.5.0.)
 
         // OpenApi::merge dédoublonne security_schemes/security par nom/égalité — les 12
         // fragments déclarent le même schéma Bearer, il ne doit apparaître qu'une fois.

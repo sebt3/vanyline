@@ -222,7 +222,12 @@ mod tests {
     // ── Scenario « export TypeScript de la configuration lymaille » (#72) ──
 
     /// Régénère `packages/protocol/src/generated/lymaille/` par l'export de miryad-core ; les
-    /// fichiers sont commités, le job CI `tsrs` vérifie `git diff --exit-code`.
+    /// fichiers sont commités, le job CI `tsrs` vérifie `git diff --exit-code`. Contrat
+    /// miryad-core 0.5 (`events.sdd`, Scenario « export TypeScript de la configuration
+    /// lymaille ») : les `Model` des ressources s'appellent `AgentModel.ts`, `ProviderModel.ts`,
+    /// … (plus aucune minuscule) ; aucun couple de fichiers ne différant que par la casse —
+    /// sur un système de fichiers insensible à la casse, les anciens `provider.ts` /
+    /// `Provider.ts` entreraient en collision.
     #[cfg(feature = "ts-rs")]
     #[test]
     fn export_lymaille_types_ts() {
@@ -231,12 +236,38 @@ mod tests {
         let ecrits = miryad_core::lymaille::interactive::event::export_typescript(&dir)
             .expect("l'export de miryad-core s'écrit");
         assert!(!ecrits.is_empty());
-        for attendu in ["agent.ts", "AgentDefinition.ts", "SessionEvent.ts"] {
+        for attendu in [
+            "AgentModel.ts",
+            "AgentDefinition.ts",
+            "SessionEvent.ts",
+            "SessionItem.ts",
+        ] {
             assert!(
                 ecrits.iter().any(|p| p.ends_with(attendu)),
                 "{attendu} absent de l'export"
             );
         }
+        // Aucun couple ne différant que par la casse dans le répertoire rendu.
+        let fichiers: Vec<String> = std::fs::read_dir(&dir)
+            .expect("le répertoire exporté existe")
+            .filter_map(std::result::Result::ok)
+            .filter_map(|entree| {
+                entree
+                    .file_name()
+                    .into_string()
+                    .ok()
+                    .filter(|nom| nom.ends_with(".ts"))
+            })
+            .collect();
+        let mut casses: Vec<String> = fichiers.iter().map(|nom| nom.to_lowercase()).collect();
+        casses.sort();
+        let avant = casses.len();
+        casses.dedup();
+        assert_eq!(
+            casses.len(),
+            avant,
+            "aucun couple de fichiers ne différant que par la casse : {fichiers:?}"
+        );
     }
 }
 

@@ -278,7 +278,8 @@ pub(crate) fn parse_sandbox_id(id: &str) -> Option<(String, String)> {
 }
 
 /// Contexte projet `id` : paramètres parcimonieux dérivés de l'entité relue (`FR-3`) —
-/// level partagé, aucun rôle MCP.
+/// level partagé, aucun rôle MCP, et le toolset des ressources nommé (`FR-13`,
+/// `DEC-12`, `./toolsets.sdd`).
 fn project_context(
     id: &str,
     owner: &str,
@@ -288,6 +289,7 @@ fn project_context(
     let built = lymaille::ToolsetContext::new(id.to_string(), ContextLevel::Shared)
         .and_then(|c| c.with_parameter("owner".to_string(), serde_json::json!(owner)))
         .and_then(|c| c.with_parameter("name".to_string(), serde_json::json!(name)))
+        .and_then(|c| c.with_toolset(crate::sessions::toolsets::G_VANYLINE_RESOURCES.to_string()))
         .and_then(|c| with_namespace(c, entity));
     built.map_err(|e| {
         tracing::warn!("VNL-APP-SES-105: hôte lymaille — contexte projet {id} refusé par la crate toolsets: {e}");
@@ -297,6 +299,9 @@ fn project_context(
 
 /// Contexte sandbox `id` : mêmes paramètres, plus le rôle MCP que `resolve_mcp` pourvoit ;
 /// la référence du rôle est l'identifiant lui-même (résolue par l'hôte, jamais un secret).
+/// Nomme `G_vanyline_resources` et `G_vanyline_sandbox` (`FR-13`, `DEC-12`,
+/// `./toolsets.sdd`) — le rôle `"sandbox"` du contexte reste inchangé : il remplit la
+/// capacité dont le toolset dépend.
 fn sandbox_context(
     id: &str,
     owner: &str,
@@ -306,6 +311,8 @@ fn sandbox_context(
     let built = lymaille::ToolsetContext::new(id.to_string(), ContextLevel::Shared)
         .and_then(|c| c.with_parameter("owner".to_string(), serde_json::json!(owner)))
         .and_then(|c| c.with_parameter("name".to_string(), serde_json::json!(name)))
+        .and_then(|c| c.with_toolset(crate::sessions::toolsets::G_VANYLINE_RESOURCES.to_string()))
+        .and_then(|c| c.with_toolset(crate::sessions::toolsets::G_VANYLINE_SANDBOX.to_string()))
         .and_then(|c| with_namespace(c, entity))
         .and_then(|c| c.with_role(SANDBOX_ROLE.to_string(), id.to_string()));
     built.map_err(|e| {
@@ -1000,6 +1007,44 @@ mod tests {
         assert_eq!(p["owner"], serde_json::json!("ana"));
         assert_eq!(p["name"], serde_json::json!("web"));
         assert_eq!(role_names(&ctx), vec!["sandbox".to_string()]);
+    }
+
+    /// Scenario « les contextes d'écran nomment leurs toolsets » (`host.sdd`, adapté à
+    /// cette passe : `G_vanyline_ui`, `G_vanyline_artifacts` et `G_vanyline_specdd` sont
+    /// les passes suivantes de `toolsets.sdd` `Tasks`) — le contexte du Project nomme
+    /// exactement `G_vanyline_resources` ; celui de la Sandbox le nomme plus
+    /// `G_vanyline_sandbox` (`FR-13`, `DEC-12`).
+    #[tokio::test]
+    async fn les_contextes_d_ecran_nomment_leurs_toolsets() {
+        let (host, _state, ids, _) = host_with(&[("sub-ana", "ana")], |g| {
+            g.projects
+                .insert(("ana".to_string(), "mon-projet".to_string()));
+            g.sandboxes.insert(("ana".to_string(), "web".to_string()));
+        })
+        .await;
+        let projet = host
+            .resolve_context(&h_project_id("mon-projet"), &caller_for(&ids, "sub-ana"))
+            .await
+            .expect("la résolution réussit")
+            .expect("le contexte du projet est rendu");
+        assert_eq!(
+            projet.toolset_names(),
+            [crate::sessions::toolsets::G_VANYLINE_RESOURCES],
+            "le contexte du projet nomme exactement G_vanyline_resources"
+        );
+        let sandbox = host
+            .resolve_context(&h_sandbox_id("ana", "web"), &caller_for(&ids, "sub-ana"))
+            .await
+            .expect("la résolution réussit")
+            .expect("le contexte de la sandbox est rendu");
+        assert_eq!(
+            sandbox.toolset_names(),
+            [
+                crate::sessions::toolsets::G_VANYLINE_RESOURCES,
+                crate::sessions::toolsets::G_VANYLINE_SANDBOX
+            ],
+            "le contexte de la sandbox nomme G_vanyline_resources et G_vanyline_sandbox"
+        );
     }
 
     /// Hors portée de l'appelant (lien vers un autre owner) ⇒ `None` sans distinction.

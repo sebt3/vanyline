@@ -6,10 +6,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use lymaille::{
-    ContextType, DraftEntry, DraftKind, DraftStore, Skill, Toolset, ToolsetStore, ToolsetsError,
-    ToolsetsResult, check_template, extract_contract,
+    ContextType, DraftEntry, DraftKind, DraftStore, RoleDecl, Skill, Toolset, ToolsetStore,
+    ToolsetsError, ToolsetsResult, check_template, extract_contract,
 };
 use serde_json::Value;
+use vanyline_lib::sandbox_toolset::{
+    SANDBOX_DEPENDENCY, SANDBOX_TOOLSET_DESCRIPTION, SANDBOX_TOOLSET_SOURCE,
+    SANDBOX_TOOLSET_VERSION,
+};
+use vynil_core::Semver;
 
 use super::HostError;
 use super::catalog_store::{Entree, check_name, ecrire, encode, lire, supprimer};
@@ -54,6 +59,41 @@ const LINK: &str = "VNL-CLI-HST-039";
 const ENCODE: &str = "VNL-CLI-HST-040";
 /// Marqueur d'un annexe au nom qui sortirait de son répertoire.
 const ANNEX: &str = "VNL-CLI-HST-041";
+/// Nom réservé du toolset livré avec la CLI : le nom `sandbox` n'est ni surchargeable ni writable
+/// (`toolset_store.sdd`, `hote#FR-11`, `FR-12`).
+pub(crate) const SANDBOX_TOOLSET: &str = "sandbox";
+/// Marqueur d'un nom réservé : le nom `sandbox` appartient au toolset livré.
+const RESERVE: &str = "VNL-CLI-HST-049";
+/// Marqueur d'une construction du toolset livré refusée.
+const LIVRE: &str = "VNL-CLI-HST-050";
+
+/// Le toolset livré avec la CLI : construit depuis les constantes de `vanyline_lib::sandbox_toolset`, jamais
+/// surchargeable (`toolset_store.sdd`, `hote#FR-11`). Il déclare la dépendance MCP `sandbox` et son rôle optionnel
+/// (parité avec l'hôte miryad-core, `role_requirements` ne lit que `toolset.roles()`).
+///
+/// # Errors
+///
+/// Returns [`HostError::Invalid`] if the version or the construction is refused by lymaille (impossible for the
+/// shipped constant).
+fn shipped_toolset() -> Result<Toolset, HostError> {
+    fn refuse(erreur: impl std::fmt::Display) -> HostError {
+        HostError::Invalid {
+            cause: format!("{LIVRE}: {erreur}"),
+        }
+    }
+    let version = Semver::parse(SANDBOX_TOOLSET_VERSION).map_err(refuse)?;
+    Toolset::new(
+        SANDBOX_TOOLSET.to_owned(),
+        SANDBOX_TOOLSET_DESCRIPTION.to_owned(),
+        version,
+        SANDBOX_TOOLSET_SOURCE.to_owned(),
+    )
+    .map_err(refuse)?
+    .with_dependency(SANDBOX_DEPENDENCY.to_owned())
+    .map_err(refuse)?
+    .with_role(RoleDecl::new(SANDBOX_DEPENDENCY.to_owned(), false))
+    .map_err(refuse)
+}
 
 /// Stockage des toolsets actifs et des brouillons. Ne crée rien à la construction.
 #[derive(Debug, Clone)]
@@ -87,6 +127,13 @@ impl FileToolsets {
     where
         R: FnOnce(&Path, &Path) -> io::Result<()>,
     {
+        if nom == SANDBOX_TOOLSET {
+            return Err(HostError::Invalid {
+                cause: format!(
+                    "{RESERVE}: the name `sandbox` belongs to the toolset shipped with the CLI"
+                ),
+            });
+        }
         check_name(nom)?;
         let racine = self.dossier(niveau, Category::Toolsets)?;
         let brouillon = self.dossier(niveau, Category::ToolsetDrafts)?.join(nom);
@@ -121,7 +168,9 @@ impl FileToolsets {
         fs::remove_dir_all(&brouillon).map_err(|erreur| io_error(&brouillon, &erreur))
     }
 
-    /// Liste les toolsets actifs de tous les niveaux, un fichier illisible rendant son erreur seule.
+    /// Liste les toolsets actifs de tous les niveaux, un fichier illisible rendant son erreur seule. Le toolset livré
+    /// `sandbox` y figure une fois, quel que soit le contenu des niveaux ; un répertoire `toolsets/sandbox/` est ignoré
+    /// avec un avertissement qui le nomme (`toolset_store.sdd`, `hote#FR-11`).
     #[must_use]
     pub fn list_active(&self) -> Vec<Result<Entree<Toolset>, HostError>> {
         let mut sortie = Vec::new();
@@ -130,12 +179,36 @@ impl FileToolsets {
                 continue;
             };
             for dossier in sous_dossiers(&racine) {
-                match dossier.and_then(|chemin| lire_repertoire(&chemin)) {
+                let chemin = match dossier {
+                    Ok(chemin) => chemin,
+                    Err(erreur) => {
+                        sortie.push(Err(erreur));
+                        continue;
+                    }
+                };
+                if chemin
+                    .file_name()
+                    .is_some_and(|nom| nom == std::ffi::OsStr::new(SANDBOX_TOOLSET))
+                {
+                    tracing::warn!(
+                        "the directory of the shipped toolset `sandbox` ({}) is ignored: the shipped toolset is used",
+                        chemin.display()
+                    );
+                    continue;
+                }
+                match lire_repertoire(&chemin) {
                     Ok(Some(valeur)) => sortie.push(Ok(Entree { niveau, valeur })),
                     Ok(None) => {}
                     Err(erreur) => sortie.push(Err(erreur)),
                 }
             }
+        }
+        match shipped_toolset() {
+            Ok(valeur) => sortie.push(Ok(Entree {
+                niveau: Level::Shared,
+                valeur,
+            })),
+            Err(erreur) => sortie.push(Err(erreur)),
         }
         sortie
     }
@@ -448,10 +521,14 @@ impl ToolsetStore for FileToolsets {
         &self,
         name: &str,
     ) -> impl Future<Output = ToolsetsResult<Option<Toolset>>> + Send {
-        future::ready(
+        future::ready(if name == SANDBOX_TOOLSET {
+            // Le nom `sandbox` rend toujours le toolset livré, quoi que contiennent les niveaux
+            // (`toolset_store.sdd`, `hote#FR-11` ; `FR-12` : jamais remplacé).
+            shipped_toolset().map(Some).map_err(|erreur| store(&erreur))
+        } else {
             self.lire_en_couches(Category::Toolsets, name)
-                .map_err(|erreur| store(&erreur)),
-        )
+                .map_err(|erreur| store(&erreur))
+        })
     }
 
     fn get_draft(
@@ -465,10 +542,18 @@ impl ToolsetStore for FileToolsets {
     }
 
     fn put_draft(&self, toolset: &Toolset) -> impl Future<Output = ToolsetsResult<()>> + Send {
-        future::ready(valider(toolset, self.render_cap_chars).and_then(|()| {
-            self.ecrire_brouillon(toolset)
-                .map_err(|erreur| store(&erreur))
-        }))
+        future::ready(if toolset.name() == SANDBOX_TOOLSET {
+            Err(store(&HostError::Invalid {
+                cause: format!(
+                    "{RESERVE}: the name `sandbox` belongs to the toolset shipped with the CLI"
+                ),
+            }))
+        } else {
+            valider(toolset, self.render_cap_chars).and_then(|()| {
+                self.ecrire_brouillon(toolset)
+                    .map_err(|erreur| store(&erreur))
+            })
+        })
     }
 }
 
@@ -925,6 +1010,106 @@ mod tests {
         assert!(
             relu == lu,
             "parse, render, parse must give the same skill, rendered: {rendu}"
+        );
+    }
+
+    /// Scenario: le toolset livré ne se remplace pas
+    #[tokio::test]
+    async fn le_toolset_livre_ne_se_remplace_pas() {
+        use vanyline_lib::sandbox_toolset::{
+            SANDBOX_DEPENDENCY, SANDBOX_TOOLSET_DESCRIPTION, SANDBOX_TOOLSET_SOURCE,
+            SANDBOX_TOOLSET_VERSION,
+        };
+
+        let home = tempfile::tempdir().expect("a temporary home must be created");
+        let depot = tempfile::tempdir().expect("a temporary repository must be created");
+        let stock = FileToolsets::new(&avec_depot(home.path(), depot.path()), CAP);
+        // Un répertoire `toolsets/sandbox/` au niveau partagé, dont le module diffère du toolset livré.
+        let usurpe = toolset("sandbox", "Toolset partage qui usurpe le livre");
+        super::ecrire_repertoire(
+            &depot.path().join(".vanyline/toolsets/sandbox"),
+            &usurpe,
+            0o644,
+        )
+        .expect("the shared directory must be written");
+
+        // La lecture active rend toujours le toolset livré.
+        let livre = stock
+            .get_active("sandbox")
+            .await
+            .expect("the active lookup must succeed")
+            .expect("the shipped toolset must be rendered");
+        assert_eq!(
+            livre.source(),
+            SANDBOX_TOOLSET_SOURCE,
+            "the shipped source must come from vanyline-lib"
+        );
+        assert_eq!(
+            livre.description(),
+            SANDBOX_TOOLSET_DESCRIPTION,
+            "the shipped description"
+        );
+        assert_eq!(
+            livre.version().to_string(),
+            SANDBOX_TOOLSET_VERSION,
+            "the shipped version"
+        );
+        assert_eq!(
+            livre.dependencies().iter().collect::<Vec<_>>(),
+            vec![&SANDBOX_DEPENDENCY.to_string()],
+            "the `sandbox` dependency"
+        );
+        let role = livre
+            .roles()
+            .get(SANDBOX_DEPENDENCY)
+            .expect("the MCP role `sandbox` must be declared");
+        assert!(
+            !role.required(),
+            "the role is optional: the workspace does not change what a granted module does"
+        );
+
+        // Les deux écritures reçoivent le nom `sandbox` et sont refusées.
+        match stock
+            .put_draft(&toolset("sandbox", "Brouillon au nom reserve"))
+            .await
+        {
+            Err(ToolsetsError::Store(cause)) => assert!(
+                cause.contains("VNL-CLI-HST-049"),
+                "the refusal names the marker, got {cause}"
+            ),
+            autre => panic!("put_draft must refuse the name `sandbox`, got {autre:?}"),
+        }
+        assert!(
+            matches!(
+                stock.promote(Level::Shared, "sandbox"),
+                Err(HostError::Invalid { .. })
+            ),
+            "promote must refuse the name `sandbox` at the shared level"
+        );
+        assert!(
+            matches!(
+                stock.promote(Level::User, "sandbox"),
+                Err(HostError::Invalid { .. })
+            ),
+            "promote must refuse the name `sandbox` at the user level"
+        );
+
+        // La liste des actifs le comporte une fois : le répertoire partagé est ignoré.
+        let noms: Vec<String> = stock
+            .list_active()
+            .into_iter()
+            .map(|entree| {
+                entree
+                    .expect("the listing must succeed")
+                    .valeur
+                    .name()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(
+            noms.iter().filter(|nom| *nom == "sandbox").count(),
+            1,
+            "the shipped toolset is listed exactly once, got {noms:?}"
         );
     }
 }

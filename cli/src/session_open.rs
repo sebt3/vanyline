@@ -9,16 +9,17 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use lymaille::{
-    AgentDefinition, AgentRef, CancelHandle, Clock, DEFAULT_SUMMARY_PROMPT, DefaultStrategy,
-    EventSink, GrantedModule, Grants, InferenceError, InferenceProvider, InferenceRequest,
+    AgentDefinition, AgentRef, CancelHandle, Capabilities, Clock, DEFAULT_SUMMARY_PROMPT,
+    DefaultStrategy, EventSink, InferenceError, InferenceProvider, InferenceRequest,
     InferenceResponse, McpClientConfig, McpConnector, McpEnv, McpRetryPolicy, ModelSnapshot,
-    ProfileStore as _, Provenance, Provider, ProviderStore as _, Redactor, ReplayMode,
-    ResolvedProfile, RigConfig, RigProvider, RmcpConnector, Scratchpad, ScratchpadEngine,
-    ScratchpadLimits, SegmentContext, SessionId, SessionState, SystemClock, ToolsetContext,
-    TurnConfig, TurnRunner, builtin_rhai_pad_skill, mcp_module, resolve_start, restore_session,
-    rhai_pad_definition,
+    Presentation, ProfileStore as _, Provenance, Provider, ProviderStore as _, Redactor,
+    ReplayMode, ResolvedProfile, RigConfig, RigProvider, RmcpConnector, Scratchpad,
+    ScratchpadEngine, ScratchpadLimits, SegmentContext, SessionId, SessionState, SystemClock,
+    ToolsetContext, ToolsetStore as _, TurnConfig, TurnRunner, assemble, builtin_rhai_pad_skill,
+    mcp_module, resolve_start, restore_session, rhai_pad_definition,
 };
 use thiserror::Error;
+use vanyline_lib::sandbox_toolset::SANDBOX_DEPENDENCY;
 
 use crate::host::HostError;
 use crate::host::audit::{AuditLog, AuditSink};
@@ -30,7 +31,9 @@ use crate::host::process_lock::SessionLock;
 use crate::host::secrets::{SecretValue, Secrets};
 use crate::host::session_index::FileSessionIndex;
 use crate::host::session_store::FileSessionStore;
+use crate::host::toolset_store::FileToolsets;
 use crate::summarizer::ProviderSummarizer;
+use crate::toolset_cmd::PLAFOND_RENDU_TOOLSET;
 
 /// Marqueur d'une identifiant, un profil, un agent ou un contexte inconnu.
 const UNKNOWN: &str = "VNL-CLI-SES-001";
@@ -89,13 +92,14 @@ pub trait OpenEnv: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Result<Self::Cluster, String>> + Send + 'a>>;
     /// Construit le fournisseur d'inférence de `provider`, avec sa clé résolue si elle existe.
     fn provider(&self, provider: &Provider, key: Option<&str>) -> Result<Self::Provider, String>;
-    /// Construit le connecteur MCP vers la sandbox `url`, authentifié comme l'Owner `owner`.
+    /// Construit le connecteur MCP vers la sandbox `url`, authentifié comme l'Owner `owner`. Le connecteur est partagé
+    /// (`Arc`) : le module MCP de lymaille le garde pour toute la durée de la session ou du script.
     fn sandbox_connector(
         &self,
         cluster: &Self::Cluster,
         owner: &str,
         url: &str,
-    ) -> Result<Self::Connector, String>;
+    ) -> Result<Arc<Self::Connector>, String>;
 }
 
 /// Environnement de production : kubeconfig, inférence compatible `OpenAI` (`RigProvider`), MCP authentifié.
@@ -135,9 +139,12 @@ impl OpenEnv for KubeEnv {
         cluster: &vanyline_lib::k8s::VnlK8sClient,
         owner: &str,
         url: &str,
-    ) -> Result<RmcpConnector<OwnerAuth>, String> {
+    ) -> Result<Arc<RmcpConnector<OwnerAuth>>, String> {
         let auth = Arc::new(OwnerAuth::new(cluster.clone(), owner.to_owned()));
-        Ok(RmcpConnector::new(McpClientConfig::new(url), auth))
+        Ok(Arc::new(RmcpConnector::new(
+            McpClientConfig::new(url),
+            auth,
+        )))
     }
 }
 
@@ -239,6 +246,7 @@ pub async fn open<E: OpenEnv, N: EventSink + 'static>(
         demande.repo.as_deref(),
         Path::exists,
     );
+    let stock = FileToolsets::new(&layers, PLAFOND_RENDU_TOOLSET);
     let cluster = env
         .connect(demande.namespace.as_deref())
         .await
@@ -282,7 +290,10 @@ pub async fn open<E: OpenEnv, N: EventSink + 'static>(
     let puits: Arc<dyn EventSink> = audit.clone();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
 
-    let engine = moteur(env, &cluster, &derived, demande, &puits, &clock, &id).await?;
+    let engine = moteur(
+        env, &cluster, &derived, demande, &stock, &puits, &clock, &id,
+    )
+    .await?;
 
     let cancel = CancelHandle::new();
     let (segment, config) = tour(&agent, &resolu, &clock, &puits, &cancel)?;
@@ -440,35 +451,59 @@ fn tour(
     Ok((segment, config))
 }
 
-/// Moteur de script de la session : le module `sandbox` n'est accordé que si la sandbox est demandée.
+/// Moteur de script de la session : la `Presentation` que rend l'assemblage des toolsets nommés par le contexte, sur
+/// le registre des capacités (le module MCP `sandbox` n'y entre que si la sandbox est demandée).
+#[allow(clippy::too_many_arguments)] // session_open.sdd, Handles : l'assemblage (registre puis présentation) est l'unique construction partagée avec `script` ; ses entrées sont ses dépendances réelles.
 async fn moteur<E: OpenEnv>(
     env: &E,
     cluster: &E::Cluster,
     derived: &DerivedContext,
     demande: &SessionRequest,
+    stock: &FileToolsets,
     puits: &Arc<dyn EventSink>,
     clock: &Arc<dyn Clock>,
     id: &SessionId,
 ) -> Result<Arc<ScratchpadEngine>, OpenError> {
-    let grants = accorder(env, cluster, derived, &demande.owner, puits, clock, id).await?;
-    let engine = ScratchpadEngine::builder(ScratchpadLimits::new(), grants)
+    let presentation = accorder(
+        env,
+        cluster,
+        derived,
+        &demande.owner,
+        stock,
+        puits,
+        clock,
+        id,
+    )
+    .await?;
+    let engine = ScratchpadEngine::builder(ScratchpadLimits::new(), presentation)
         .build()
         .map_err(lymaille_erreur)?;
     Ok(Arc::new(engine))
 }
 
-/// Modules que le contexte accorde à une session ou à un script (`cli#BR-3`) : le module `sandbox` n'est accordé que
-/// si la sandbox est dérivée. Partagé par `open` et par `script` (`script.sdd`, Handles).
+/// Ce que le contexte accorde à une session ou à un script (`cli#BR-3`) : le registre des capacités, puis la
+/// `Presentation` que rend `assemble` des toolsets nommés par le contexte dérivé. Le module MCP `sandbox` n'entre au
+/// registre que si la sandbox est dérivée ; un toolset omis par l'assemblage, ou nommé par le contexte et introuvable,
+/// fait échouer l'appel (`VNL-CLI-SES-003`, qui nomme le toolset et la raison). Partagé par `open` et par `script`
+/// (`script.sdd`, Handles).
+///
+/// # Errors
+///
+/// [`OpenError::Sandbox`] si le connecteur ou le module MCP de la sandbox est indisponible, si le module est refusé au
+/// registre, si l'assemblage omet un toolset, ou si un toolset nommé par le contexte est introuvable ;
+/// [`OpenError::Lymaille`] si un toolset nommé est illisible ou si la résolution du contexte est refusée.
+#[allow(clippy::too_many_arguments)] // session_open.sdd, Handles : l'assemblage (registre puis présentation) est l'unique construction partagée avec `script` ; ses entrées sont ses dépendances réelles.
 pub(crate) async fn accorder<E: OpenEnv>(
     env: &E,
     cluster: &E::Cluster,
     derived: &DerivedContext,
     owner: &str,
+    stock: &FileToolsets,
     puits: &Arc<dyn EventSink>,
-    clock: &Arc<dyn Clock>,
+    horloge: &Arc<dyn Clock>,
     id: &SessionId,
-) -> Result<Grants, OpenError> {
-    let mut grants = Grants::new();
+) -> Result<Presentation, OpenError> {
+    let mut capacites = Capabilities::compiled();
     if let Some(url) = &derived.mcp_url {
         let connecteur = env
             .sandbox_connector(cluster, owner, url)
@@ -476,20 +511,46 @@ pub(crate) async fn accorder<E: OpenEnv>(
         let mcp_env = McpEnv::new(
             Arc::new(Redactor::new()),
             Arc::clone(puits),
-            Arc::clone(clock),
+            Arc::clone(horloge),
             id.clone(),
             McpRetryPolicy::default(),
         );
-        let module = mcp_module("sandbox", Arc::new(connecteur), mcp_env)
+        let module = mcp_module(SANDBOX_DEPENDENCY, connecteur, mcp_env)
             .await
             .map_err(sandbox_erreur)?;
-        let accorde = GrantedModule::new("sandbox", rhai::Shared::new(module))
+        capacites = capacites
+            .with_module(SANDBOX_DEPENDENCY, rhai::Shared::new(module))
             .ok_or_else(|| sandbox_texte("module `sandbox` refusé par lymaille"))?;
-        grants = grants
-            .with_module(accorde)
-            .ok_or_else(|| sandbox_texte("module `sandbox` déjà accordé"))?;
     }
-    Ok(grants)
+    let mut toolsets = Vec::new();
+    for nom in derived.context.toolset_names() {
+        match stock.get_active(nom).await {
+            Ok(Some(toolset)) => toolsets.push(toolset),
+            // Un toolset nommé par le contexte et introuvable fait échouer l'ouverture
+            // (`session_open.sdd`, Handles) : une session sans l'outil demandé ne démarre pas.
+            Ok(None) => {
+                return Err(sandbox_texte(&format!(
+                    "toolset `{nom}` introuvable : le contexte le nomme mais aucun niveau ne le rend"
+                )));
+            }
+            Err(cause) => {
+                return Err(lymaille_texte(&format!(
+                    "toolset `{nom}` illisible : {cause}"
+                )));
+            }
+        }
+    }
+    let resolu = derived
+        .context
+        .resolve(Vec::<(String, String, serde_json::Value)>::new())
+        .map_err(lymaille_erreur)?;
+    let assemble = assemble(&toolsets, &capacites, &resolu, &ScratchpadLimits::new());
+    if let Some(echec) = assemble.failures().first() {
+        return Err(sandbox_texte(&format!(
+            "toolset omis par l'assemblage : {echec}"
+        )));
+    }
+    Ok(assemble.presentation().clone())
 }
 
 /// Erreur d'une session absente, ou d'une session d'un autre contexte.
@@ -556,19 +617,24 @@ mod tests {
     use std::time::Duration;
 
     use lymaille::{
-        AgentRef, DEFAULT_SUMMARY_PROMPT, InferenceError, InferenceProvider, InferenceRequest,
-        InferenceResponse, Message, ModelProfile, Outcome, Provider, ProviderLevel, RecordingSink,
-        ScriptedConnector, ScriptedProvider, SessionId, SessionState, SessionStore as _, Timestamp,
+        AgentRef, Clock, ContextLevel, DEFAULT_SUMMARY_PROMPT, EventSink, InferenceError,
+        InferenceProvider, InferenceRequest, InferenceResponse, McpTool, Message, ModelProfile,
+        Outcome, Provider, ProviderLevel, RHAI_PAD_TOOL, RecordingSink, ScriptedConnector,
+        ScriptedProvider, SessionId, SessionState, SessionStore as _, SystemClock, Timestamp,
+        ToolCall, ToolsetContext,
     };
     use serde_json::json;
     use vanyline_crds::{Project, ProjectSpec, Sandbox, SandboxSpec, SandboxStatus};
 
-    use super::{OpenEnv, OpenError, Resume, SessionRequest, open};
+    use super::{OpenEnv, OpenError, Resume, SessionRequest, accorder, open};
     use crate::host::catalog_store::FileCatalog;
-    use crate::host::context_derive::{ClusterRefusal, ClusterSource, derive_context};
+    use crate::host::context_derive::{
+        ClusterRefusal, ClusterSource, DerivedContext, cli_context_type, derive_context,
+    };
     use crate::host::layers::{Layers, Level};
     use crate::host::process_lock::SessionLock;
     use crate::host::session_store::FileSessionStore;
+    use crate::host::toolset_store::FileToolsets;
 
     /// Faux cluster : le projet `demo` et la sandbox `demo-dev` (Running). Absent = `NotFound`.
     struct FauxCluster {
@@ -642,6 +708,12 @@ mod tests {
         home: PathBuf,
         joignable: bool,
         fournisseur: Arc<ScriptedProvider>,
+        connecteur: Arc<ScriptedConnector>,
+    }
+
+    /// Un connecteur vide : la sandbox simulée n'expose aucun outil.
+    fn connecteur_vide() -> Arc<ScriptedConnector> {
+        Arc::new(ScriptedConnector::new(Vec::new()))
     }
 
     /// Fournisseur partagé entre l'environnement et le test : le test lit les requêtes du tour et du résumé.
@@ -698,8 +770,8 @@ mod tests {
             _cluster: &FauxCluster,
             _owner: &str,
             _url: &str,
-        ) -> Result<ScriptedConnector, String> {
-            Ok(ScriptedConnector::new(Vec::new()))
+        ) -> Result<Arc<ScriptedConnector>, String> {
+            Ok(Arc::clone(&self.connecteur))
         }
     }
 
@@ -785,6 +857,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
 
         let ouverte = open(&env, &demande(Resume::New), RecordingSink::new())
@@ -811,6 +884,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
 
         let ouverte = open(&env, &demande(Resume::Last), RecordingSink::new())
@@ -828,6 +902,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
 
         let ouverte = open(&env, &demande(Resume::Last), RecordingSink::new())
@@ -855,6 +930,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
 
         let refus = open(
@@ -883,6 +959,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
 
         let refus = open(
@@ -910,6 +987,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: false,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
 
         let refus = open(
@@ -946,6 +1024,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
         let mut requete = demande(Resume::New);
         requete.profile = Some("inconnu".to_owned());
@@ -966,6 +1045,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
         };
         let mut requete = demande(Resume::New);
         requete.sandbox = Some("dev".to_owned());
@@ -1009,6 +1089,7 @@ mod tests {
             home: home.path().to_path_buf(),
             joignable: true,
             fournisseur: Arc::clone(&fournisseur),
+            connecteur: connecteur_vide(),
         };
         let cancel_hors_tour = lymaille::CancelHandle::new();
 
@@ -1058,13 +1139,189 @@ mod tests {
             "la requête de résumé porte le prompt de lymaille"
         );
         assert!(
-            matches!(resume.messages().first(), Some(Message::User { content }) if content.contains("question 0")),
+            matches!(resume.messages().first(), Some(Message::User { content, .. }) if content.contains("question 0")),
             "le résumé lit le transcript de la session"
         );
         let tour_apres = &requetes[17];
         assert!(
-            matches!(tour_apres.messages().first(), Some(Message::User { content }) if content.contains("résumé du passé")),
+            matches!(tour_apres.messages().first(), Some(Message::User { content, .. }) if content.contains("résumé du passé")),
             "le tour après compaction ouvre sur le résumé obtenu du fournisseur"
         );
+    }
+
+    /// L'outil MCP `read_file` de la sandbox simulée, schéma d'entrée `path` requis.
+    fn outil_lis_fichier() -> McpTool {
+        McpTool::new(
+            "read_file",
+            "Lit un fichier de la sandbox",
+            json!({
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"]
+            }),
+        )
+    }
+
+    /// Réponse qui demande au modèle d'appeler `rhai_pad` avec `script`.
+    fn reponse_appel(script: &str) -> InferenceResponse {
+        InferenceResponse::new(
+            Message::assistant(
+                "",
+                None,
+                vec![ToolCall::new(
+                    "appel-1",
+                    RHAI_PAD_TOOL,
+                    json!({"script": script}),
+                )],
+            ),
+            None,
+        )
+    }
+
+    /// Scenario: la session agit sur la sandbox par le toolset
+    /// Runtime multi-thread : le module MCP de lymaille exige un runtime multi-thread, comme la production
+    /// (`#[tokio::main]`).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn la_session_agit_sur_la_sandbox_par_le_toolset() {
+        let home = tempfile::tempdir().expect("répertoire personnel temporaire");
+        catalogue_de_test(home.path());
+        let connecteur = Arc::new(ScriptedConnector::new(vec![outil_lis_fichier()]));
+        let fournisseur = Arc::new(ScriptedProvider::new(vec![
+            Ok(reponse_appel("sandbox::read_file(#{path: \"a\"})")),
+            Ok(reponse("terminé")),
+        ]));
+        let env = FakeEnv {
+            home: home.path().to_path_buf(),
+            joignable: true,
+            fournisseur: Arc::clone(&fournisseur),
+            connecteur: Arc::clone(&connecteur),
+        };
+        let mut requete = demande(Resume::New);
+        requete.sandbox = Some("dev".to_owned());
+
+        let mut ouverte = open(&env, &requete, RecordingSink::new())
+            .await
+            .expect("une session sur une sandbox Running doit s'ouvrir");
+        let annulation = lymaille::CancelHandle::new();
+        let tour = ouverte.runner.run_turn("lis le fichier", &annulation).await;
+
+        assert!(
+            matches!(&tour, Ok(sortie) if sortie.outcome() == Outcome::Valid),
+            "le tour doit réussir, obtenu {tour:?}"
+        );
+        assert_eq!(
+            connecteur.calls(),
+            1,
+            "le connecteur reçoit exactement un appel : la sandbox doit être atteinte"
+        );
+        assert_eq!(
+            connecteur
+                .received()
+                .first()
+                .and_then(|valeur| valeur.get("path")),
+            Some(&json!("a")),
+            "le connecteur reçoit `read_file` avec ce chemin"
+        );
+    }
+
+    /// Scenario: sans sandbox, aucun accès
+    #[tokio::test]
+    async fn sans_sandbox_aucun_acces() {
+        let home = tempfile::tempdir().expect("répertoire personnel temporaire");
+        catalogue_de_test(home.path());
+        let connecteur = Arc::new(ScriptedConnector::new(vec![outil_lis_fichier()]));
+        let fournisseur = Arc::new(ScriptedProvider::new(vec![
+            Ok(reponse_appel("sandbox::read_file(#{path: \"a\"})")),
+            Ok(reponse("rien")),
+        ]));
+        let env = FakeEnv {
+            home: home.path().to_path_buf(),
+            joignable: true,
+            fournisseur: Arc::clone(&fournisseur),
+            connecteur: Arc::clone(&connecteur),
+        };
+
+        let mut ouverte = open(&env, &demande(Resume::New), RecordingSink::new())
+            .await
+            .expect("une session doit s'ouvrir");
+        let annulation = lymaille::CancelHandle::new();
+        let tour = ouverte.runner.run_turn("lis le fichier", &annulation).await;
+
+        assert!(
+            matches!(&tour, Ok(sortie) if sortie.outcome() == Outcome::Valid),
+            "le tour doit réussir après l'erreur du script, obtenu {tour:?}"
+        );
+        assert_eq!(
+            connecteur.calls(),
+            0,
+            "sans sandbox, aucun appel MCP : rien n'expose la sandbox"
+        );
+        let requetes = fournisseur.requests();
+        let seconde = requetes
+            .get(1)
+            .expect("la boucle doit envoyer une seconde requête portant le résultat de l'outil");
+        let resultat = seconde
+            .messages()
+            .iter()
+            .find_map(|message| match message {
+                Message::ToolResult { tool, content, .. } if tool == RHAI_PAD_TOOL => Some(content),
+                _ => None,
+            })
+            .expect("la seconde requête porte le résultat de rhai_pad");
+        assert!(
+            resultat.contains("sandbox") && resultat.contains("not found"),
+            "`sandbox` n'existe pas : le script échoue, obtenu {resultat:?}"
+        );
+    }
+
+    /// Scenario (`session_open.sdd`, Handles) : un toolset nommé par le contexte et introuvable fait
+    /// échouer l'ouverture — `OpenError::Sandbox` (VNL-CLI-SES-003) qui nomme le toolset : une
+    /// session sans l'outil demandé ne démarre pas.
+    #[tokio::test]
+    async fn un_toolset_nommé_par_le_contexte_et_introuvable_fait_échouer_l_ouverture() {
+        let home = tempfile::tempdir().expect("répertoire personnel temporaire");
+        let env = FakeEnv {
+            home: home.path().to_path_buf(),
+            joignable: true,
+            fournisseur: Arc::new(ScriptedProvider::new(Vec::new())),
+            connecteur: connecteur_vide(),
+        };
+        let cluster = FauxCluster {
+            sandboxes: HashMap::new(),
+        };
+        let contexte = ToolsetContext::new("fantome".to_owned(), ContextLevel::Session)
+            .expect("un contexte valide se construit")
+            .with_toolset("fantome-toolset".to_owned())
+            .expect("le toolset se nomme au contexte");
+        let derive = DerivedContext {
+            context: contexte,
+            context_type: cli_context_type().expect("le type livré se construit"),
+            mcp_url: None,
+        };
+        let stock = FileToolsets::new(
+            &couches(home.path()),
+            crate::toolset_cmd::PLAFOND_RENDU_TOOLSET,
+        );
+        let puits: Arc<dyn EventSink> = Arc::new(RecordingSink::new());
+        let horloge: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let id = SessionId::new("session-fantome").expect("identifiant non vide");
+
+        let refus = accorder(
+            &env, &cluster, &derive, "alice", &stock, &puits, &horloge, &id,
+        )
+        .await;
+
+        match refus {
+            Err(OpenError::Sandbox { cause }) => {
+                assert!(cause.contains("VNL-CLI-SES-003"), "le marqueur : {cause}");
+                assert!(
+                    cause.contains("fantome-toolset"),
+                    "la raison nomme le toolset introuvable : {cause}"
+                );
+            }
+            autre => {
+                panic!("OpenError::Sandbox attendu pour un toolset introuvable, obtenu {autre:?}")
+            }
+        }
     }
 }

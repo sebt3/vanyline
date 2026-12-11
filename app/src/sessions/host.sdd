@@ -163,7 +163,7 @@ Scenario: H_ jamais écrit
   Then l'écriture est refusée — l'app ne propose aucun chemin d'écriture pour les `H_`
 
 Tasks:
-  [ ] Montée 0.5.0 (2026-12-10) : test du Scenario des toolsets, puis `with_toolset` dans les deux contextes `H_`.
+  [x] Montée 0.5.0 (2026-12-10) : test du Scenario des toolsets, puis `with_toolset` dans les deux contextes `H_`.
   [x] Lot 2 du retrait des contournements (tickets #70 et #82) : @script_grants ci-dessus et
     son Scenario ; @forward_token reste le défaut du trait (`None`) tant que l'app ne détient
     pas de jeton utilisateur hors session (`dsd/app/widgets.md#OI-4`).

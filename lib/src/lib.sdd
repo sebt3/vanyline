@@ -41,7 +41,7 @@ Must:
   Déclarer l'arbre de modules exactement ainsi : `mod error` privé (glob `pub use error::*;`),
     `#[cfg(feature = "k8s")] pub mod k8s`, `#[cfg(feature = "k8s")] pub mod sandbox_fs`, et `pub mod sandbox_toolset`
     sans garde (2026-12-10). Sans la feature,
-    le crate ne contient que @VnyError (sans variante).
+    le crate ne contient que @VnyError (sans variante) et `sandbox_toolset`.
   Garder l'exemption clippy du profil test (`cfg_attr(test, allow(clippy::unwrap_used, …))`) de l'état
     actuel : aucune autre exemption à la racine.
   Ne dépendre ni de `vanyline-cfgstore`, ni de `rig-core`, ni de `rmcp`, ni de `ts-rs`.
@@ -54,7 +54,7 @@ Must not:
 Scenario: surface racine
   Given le crate compilé avec la feature `k8s`
   When on importe `vanyline_lib::{VnyError, k8s::VnlK8sClient, sandbox_fs::SandboxFs}`
-  Then les trois chemins existent ; sans la feature, seul `VnyError` existe
+  Then les trois chemins existent ; sans la feature, seuls `VnyError` et `sandbox_toolset` existent
 
 Tasks:
   [x] (lot 6b, F2) `lib.rs` réduit à ce contrat ; `Cargo.toml` allégé ; retrait des modules `builtin`, `event`, `model`, `prefixed_mcp`,

@@ -10,6 +10,7 @@ export type CreateBody = {
  */
 context: string, 
 /**
- * Agent explicite, sinon le défaut du type du contexte.
+ * Agent explicite, sinon le défaut du type du contexte (`#[ts(optional)]` de l'arbitrage
+ * #72 du 2026-11-16 : `agent?: string` à l'export ; côté serde, absent vaut `None`, inchangé).
  */
-agent: string | null, };
+agent?: string, };

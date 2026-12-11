@@ -158,7 +158,23 @@ will_retry: boolean, } | { "type": "turn_lease_lost",
 /**
  * Rang du tour abandonné.
  */
-turn: number, } | { "type": "other", 
+turn: number, } | { "type": "run_interrupted", 
+/**
+ * Identifiant du run interrompu.
+ */
+run: string, 
+/**
+ * Identifiant de la session du sous-agent qui portait le run.
+ */
+session: string, } | { "type": "auto_turn_started", 
+/**
+ * Identifiants des watchers qui ont demandé le tour automatique.
+ */
+watchers: Array<string>, } | { "type": "watcher_disarmed", 
+/**
+ * Identifiant du watcher désarmé par le plafond horaire.
+ */
+watcher: string, } | { "type": "other", 
 /**
  * Nom de la variante amont.
  */

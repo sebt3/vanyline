@@ -159,7 +159,7 @@ mod tests {
             .first()
             .expect("une requête de résumé doit être envoyée au fournisseur");
         let contenu = match requete.messages().first() {
-            Some(Message::User { content }) => content.as_str(),
+            Some(Message::User { content, .. }) => content.as_str(),
             autre => panic!("un message utilisateur est attendu, obtenu {autre:?}"),
         };
         let position_digest = contenu.find(&digest.render());

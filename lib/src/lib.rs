@@ -19,5 +19,8 @@ pub mod k8s;
 #[cfg(feature = "k8s")]
 /// Client de l'accès fichier de la sandbox (ticket + `/ws/fs`) — cf. `./sandbox_fs.sdd`.
 pub mod sandbox_fs;
+/// Source du toolset de la sandbox (texte seul, sans garde de feature) —
+/// cf. `./sandbox_toolset.sdd`.
+pub mod sandbox_toolset;
 
 pub use error::*;

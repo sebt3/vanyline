@@ -8,4 +8,9 @@ import type { JsonValue } from "./serde_json/JsonValue";
  * Definition of an agent. When it designates its model, it does so by the name of an optional profile and never names
  * a provider.
  */
-export type AgentDefinition = { id: string, kind: AgentKind, prompt: string, profile?: string | null, sampling?: SamplingParams | null, modules: Array<string>, toolsets: Array<string>, sandbox?: SandboxLimits | null, context_strategy?: string | null, delegable: Array<string>, output_schema?: JsonValue | null, };
+export type AgentDefinition = { id: string, kind: AgentKind, prompt: string, profile?: string | null, sampling?: SamplingParams | null, 
+/**
+ * The toolsets a sub-agent restricts itself to, a subset of the list of the `ToolsetContext`. Absent, the sub-agent
+ * sees the whole list; empty, none. Never written for a work or configuration agent, which carry none.
+ */
+toolsets?: Array<string> | null, sandbox?: SandboxLimits | null, context_strategy?: string | null, delegable: Array<string>, output_schema?: JsonValue | null, };

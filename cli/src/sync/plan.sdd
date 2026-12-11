@@ -71,6 +71,7 @@ Scenario: rien à faire
 Tasks:
   [x] `plan.rs` et ses tests — E10. Écarts, tous voulus : `Plan` porte aussi son `direction` (pour l'affichage) ;
     `build_plan` ne reçoit pas le détecteur : `secrets` est renseigné par l'appelant avec `find_secrets` ; le détecteur de
-    lymaille ne lit que le début du texte pour les préfixes (`sk-`, `Bearer`), donc `find_secrets` l'applique à chaque
-    ligne et à chaque jeton (séparé par espace, `=`, `:`, guillemet, virgule) ; une destination supprimée depuis la dernière
+    lymaille (0.7) reconnaît les préfixes (`sk-`, `Bearer`) s'ils sont suivis d'au moins 16 caractères de jeton — un
+    secret plus court passe, choix accepté (2026-12-11) plutôt qu'un second détecteur local ; `find_secrets` l'applique à
+    chaque ligne et à chaque jeton (séparé par espace, `=`, `:`, guillemet, virgule) ; une destination supprimée depuis la dernière
     synchronisation est une divergence (non précisée par la spec), sauf `force`.

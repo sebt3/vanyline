@@ -2,6 +2,6 @@
 
 /**
  * Skill: a body of instructions with its metadata and its annex documents. The body and the description are templates,
- * rendered by the template module; a skill grants no capability.
+ * rendered by the template module; a skill presents no capability.
  */
 export type Skill = { name: string, description: string, body: string, license: string | null, compatibility: string | null, metadata: { [key in string]: string }, annexes: { [key in string]: string }, };

@@ -79,7 +79,7 @@ Scenario: les sources s'assemblent
   Then aucun n'est omis, la présentation porte les quatre modules et les skills `specdd` et `dsd`
 
 Tasks:
-  [ ] Tests d'abord, puis `toolsets.rs` et `resources_toolset.rhai`.
+  [x] Tests d'abord, puis `toolsets.rs` et `resources_toolset.rhai`.
   [ ] Actions d'interface (après la montée) : `ui_toolset.rhai` et sa publication.
   [ ] Artefacts : `artifacts_toolset.rhai` et sa publication.
   [ ] Planification : `specdd_toolset.rhai`, les deux skills (rédigés depuis `.specdd/bootstrap.md` et le greffon DSD,

@@ -81,7 +81,7 @@ pub fn elements_de_l_historique(messages: &[Message]) -> Vec<TranscriptItem> {
     messages
         .iter()
         .filter_map(|message| match message {
-            Message::User { content } => Some(TranscriptItem::User {
+            Message::User { content, .. } => Some(TranscriptItem::User {
                 text: content.clone(),
                 during_turn: false,
             }),

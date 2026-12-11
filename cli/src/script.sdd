@@ -78,7 +78,7 @@ Scenario: échéance
   Then annulé, code 3
 
 Tasks:
-  [ ] Montée lymaille 0.7 (2026-12-10) : le moteur du script reçoit la même `Presentation` qu'une session
+  [x] Montée lymaille 0.7 (2026-12-10) : le moteur du script reçoit la même `Presentation` qu'une session
     (`./session_open.sdd`) ; les appels `sandbox::…` des scripts existants restent valides.
   [x] `script.rs` et ses tests — E8. Écarts et précisions (2026-11-17, à valider) :
     `@ScriptArgs.params` porte les paires brutes (`Vec<String>`), et non `Vec<(String, String)>` : la lecture et le refus

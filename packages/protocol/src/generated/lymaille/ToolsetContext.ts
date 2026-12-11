@@ -5,4 +5,11 @@ import type { JsonValue } from "./serde_json/JsonValue";
 /**
  * Named toolset context. It holds parameters and references only: a value that looks like a secret is refused.
  */
-export type ToolsetContext = { name: string, level: ContextLevel, parameters: { [key in string]: JsonValue }, roles: { [key in string]: string }, overrides: { [key in string]: { [key in string]: JsonValue } }, };
+export type ToolsetContext = { name: string, level: ContextLevel, parameters: { [key in string]: JsonValue }, roles: { [key in string]: string }, overrides: { [key in string]: { [key in string]: JsonValue } }, 
+/**
+ * Names of the toolsets of the session, in the order of the additions, without duplicates. It is the only place
+ * where the right of access to toolsets lives (`agent-sessions#BR-2`, `agent-sessions/toolsets#FR-3`, `FR-25`).
+ * An empty list is not written; a stored context without the key reads with an empty list. Under `ts-rs`, the
+ * `skip_serializing_if` makes the declared field optional (`serde-compat`).
+ */
+toolsets?: Array<string>, };

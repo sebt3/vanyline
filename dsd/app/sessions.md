@@ -167,7 +167,7 @@ Hors périmètre :
 
 - **FR-13 - MUST:** `app` publie au catalogue les toolsets par lesquels ses agents agissent, et chaque contexte d'écran les
   nomme (`DEC-12`). Un agent n'a aucun autre accès à une capacité.
-    - **Source:** `CON-1` ; user instruction, 2026-12-10 (parité avec la 0.4)
+    - **Source:** `CON-1` ; user instruction, 2026-12-10 (parité avec la 0.4) et 2026-12-11 (accès à la sandbox, `DEC-12`)
     - **Verified by:** `AC-9`
 
 - **FR-15 - MUST:** Un utilisateur peut ajouter ses toolsets au chat des écrans **projet** et **sandbox** ; l'ajout ne vaut
@@ -281,6 +281,10 @@ Hors périmètre :
 - **DEC-12 - Deux toolsets de catalogue, parité avec la 0.4** (2026-12-10)
     - **Context:** en 0.4, miryad-core donnait directement au moteur le module `resources` et les modules des rôles MCP liés.
       En 0.5, sans toolset, les agents n'ont plus aucun outil, sans qu'aucun test ne le signale.
+    - **Correction (2026-12-11):** pour les agents système, ce n'était pas vrai des rôles MCP : la 0.4 ne montait que les
+      rôles déclarés par les toolsets de la définition de l'agent, et ils n'en avaient aucun. L'agent de l'écran sandbox
+      n'avait que `resources`. `G_vanyline_sandbox` lui donne donc un accès **nouveau** (écriture et exécution comprises),
+      dans la sandbox de l'utilisateur et avec ses droits ; gardé en entier sur décision du développeur principal.
     - **Decision:** deux toolsets du catalogue, publiés au démarrage comme les agents :
 
       | Contexte d'écran | `G_vanyline_resources` | `G_vanyline_sandbox` |

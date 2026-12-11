@@ -475,8 +475,8 @@ mod tests {
             _cluster: &FauxCluster,
             _owner: &str,
             _url: &str,
-        ) -> Result<lymaille::ScriptedConnector, String> {
-            Ok(lymaille::ScriptedConnector::new(Vec::new()))
+        ) -> Result<Arc<lymaille::ScriptedConnector>, String> {
+            Ok(Arc::new(lymaille::ScriptedConnector::new(Vec::new())))
         }
     }
 
@@ -693,7 +693,7 @@ mod tests {
             derniere
                 .messages()
                 .iter()
-                .any(|m| matches!(m, Message::User { content } if content == "premier")),
+                .any(|m| matches!(m, Message::User { content, .. } if content == "premier")),
             "le modèle doit voir le message du premier tour"
         );
     }

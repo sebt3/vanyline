@@ -520,7 +520,7 @@ Tasks:
     openapi_spec : model_profiles avant toolsets/skills) — SOLDÉ en C3 du chantier lymaille
     (2026-11-12) : les deux listes sont désormais IDENTIQUES (liste unique d'Exposes).
   [x] OpenAPI des ressources lymaille : fragments manuels retirés, @resource_openapi sur les douze (ticket #79, miryad-core 0.4.0).
-  [ ] Montée 0.5.0 (2026-12-10) : miryad-core nomme désormais les schémas par définition (constaté à l'essai : le test
+  [x] Montée 0.5.0 (2026-12-10) : miryad-core nomme désormais les schémas par définition (constaté à l'essai : le test
     `openapi_spec_exposes_all_twelve_resources_without_duplicate_security_scheme` échoue sur la seule assertion qui
     attend un schéma `Model`). Retirer cette assertion et le commentaire sur le télescopage.
   [ ] Aucun test n'existe pour la séquence de démarrage, les codes de sortie ni

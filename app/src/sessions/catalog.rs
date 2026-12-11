@@ -14,6 +14,7 @@ use miryad_core::lymaille::store::publish::{
 use sea_orm::DatabaseConnection;
 
 use super::host::{parse_project_id, parse_sandbox_id};
+use super::toolsets::{self, G_VANYLINE_RESOURCES};
 use crate::error::AppError;
 
 /// Source déclarée de la publication : la marque `managed_by` des lignes publiées.
@@ -42,6 +43,9 @@ pub(crate) async fn ensure_catalog_version(
         source: SOURCE_CATALOGUE.to_string(),
         version: version.to_string(),
     };
+    // Les toolsets avant les contextes (`catalog.sdd` `Must`) : les contextes publiés
+    // nomment `G_vanyline_resources` — publié d'abord, ils le référencent toujours.
+    toolsets::publier_toolsets(db, &provenance).await?;
     publier_type(db, &provenance, G_HOME, G_VANYLINE_HOME, SessionKind::Work).await?;
     publier_contexte(db, &provenance, G_HOME).await?;
     publier_type(
@@ -150,14 +154,17 @@ async fn publier_type(
 }
 
 /// Publie le contexte `nom`, de niveau `Shared`, référencé par son propre nom comme type
-/// (`DEC-7`) : aucun paramètre, aucun rôle pour les deux contextes d'écran.
+/// (`DEC-7`) : aucun paramètre, aucun rôle, et le toolset des ressources nommé
+/// (`catalog.sdd` `Must`, `FR-13`, `DEC-12`) — aucun des deux contextes d'écran ne nomme
+/// `G_vanyline_sandbox`.
 async fn publier_contexte(
     db: &DatabaseConnection,
     provenance: &Provenance,
     nom: &str,
 ) -> Result<(), AppError> {
-    let contexte =
-        ToolsetContext::new(nom.to_string(), ContextLevel::Shared).map_err(panne_crate)?;
+    let contexte = ToolsetContext::new(nom.to_string(), ContextLevel::Shared)
+        .and_then(|c| c.with_toolset(G_VANYLINE_RESOURCES.to_string()))
+        .map_err(panne_crate)?;
     ensure_catalog_context(db, provenance, &contexte, Some(nom))
         .await
         .map(|_| ())
@@ -211,9 +218,10 @@ mod tests {
 
     use crate::db::test_support::real_db;
     use crate::sessions::host::{h_project_id, h_sandbox_id};
+    use crate::sessions::toolsets::{G_VANYLINE_RESOURCES, G_VANYLINE_SANDBOX};
     use chrono::{DateTime, Utc};
     use lymaille::{AgentDefinition, AgentKind, ContextType, SessionKind, ToolsetContext};
-    use miryad_core::lymaille::definitions::{agent, catalog_context, context_type};
+    use miryad_core::lymaille::definitions::{agent, catalog_context, context_type, toolset};
     use sea_orm::EntityTrait;
     use sea_orm::QueryFilter;
     use sea_orm::{ActiveValue::NotSet, ActiveValue::Set, ColumnTrait};
@@ -230,7 +238,8 @@ mod tests {
     ];
 
     /// Snapshot du catalogue : `(table, identifiant, created_at)` de chaque ligne, trié — la
-    /// preuve d'idempotence compare les lignes elles-mêmes, pas seulement les comptes.
+    /// preuve d'idempotence compare les lignes elles-mêmes, pas seulement les comptes. Les
+    /// toolsets publiés par `./toolsets.rs` y entrent aussi (même contrat create-only).
     async fn snapshot(db: &DatabaseConnection) -> Vec<(String, String, DateTime<Utc>)> {
         let mut lignes = Vec::new();
         for ligne in agent::Entity::find().all(db).await.unwrap() {
@@ -241,6 +250,9 @@ mod tests {
         }
         for ligne in catalog_context::Entity::find().all(db).await.unwrap() {
             lignes.push(("contextes".to_string(), ligne.name, ligne.created_at));
+        }
+        for ligne in toolset::Entity::find().all(db).await.unwrap() {
+            lignes.push(("toolsets".to_string(), ligne.toolset_id, ligne.created_at));
         }
         lignes.sort();
         lignes
@@ -309,6 +321,113 @@ mod tests {
             attendus(&AGENTS_ATTENDUS),
             "exactement quatre agents"
         );
+        assert_eq!(
+            noms(
+                toolset::Entity::find()
+                    .all(&db)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|ligne| ligne.toolset_id)
+                    .collect(),
+            ),
+            attendus(&[G_VANYLINE_RESOURCES, G_VANYLINE_SANDBOX]),
+            "exactement les deux toolsets de cette passe (./toolsets.sdd Tasks)"
+        );
+    }
+
+    /// Scenario « les contextes d'écran nomment leur toolset » (`catalog.sdd`, adapté à cette
+    /// passe : `G_vanyline_ui` est la passe suivante) — après `ensure_catalog`, `G_home` et
+    /// `G_config` nomment chacun exactement `G_vanyline_resources`, et aucun des deux ne nomme
+    /// `G_vanyline_sandbox` (`catalog.sdd` `Must`).
+    #[tokio::test]
+    async fn les_contextes_d_ecran_nomment_leur_toolset() {
+        let db = real_db().await;
+        ensure_catalog(&db).await.expect("démarrage");
+        for nom in [G_HOME, G_CONFIG] {
+            let contexte = catalog_context::Entity::find()
+                .filter(catalog_context::Column::Name.eq(nom))
+                .one(&db)
+                .await
+                .unwrap()
+                .expect("le contexte est publié");
+            let lu = serde_json::from_value::<ToolsetContext>(contexte.context)
+                .expect("la colonne context relit un `ToolsetContext`");
+            assert_eq!(
+                lu.toolset_names(),
+                [G_VANYLINE_RESOURCES],
+                "{nom} nomme exactement G_vanyline_resources"
+            );
+        }
+    }
+
+    /// Scenario « un catalogue d'avant la montée reçoit ses toolsets » (`catalog.sdd`, adapté à
+    /// cette passe : `G_vanyline_ui` est la passe suivante) — des contextes publiés par
+    /// `vanyline` en version inférieure, sans toolset et non modifiés, sont mis à jour par
+    /// `ensure_catalog` à la version courante et nomment alors `G_vanyline_resources`.
+    #[tokio::test]
+    async fn un_catalogue_d_avant_la_montee_recoit_ses_toolsets() {
+        let db = real_db().await;
+        // Ancien catalogue : types et contextes publiés en 0.0.1, sans aucun toolset nomé.
+        let ancien = Provenance {
+            source: "vanyline".to_string(),
+            version: "0.0.1".to_string(),
+        };
+        publier_type(&db, &ancien, G_HOME, G_VANYLINE_HOME, SessionKind::Work)
+            .await
+            .expect("type de l'accueil");
+        publier_type(
+            &db,
+            &ancien,
+            G_CONFIG,
+            G_VANYLINE_CONFIG,
+            SessionKind::Config,
+        )
+        .await
+        .expect("type de la configuration");
+        for nom in [G_HOME, G_CONFIG] {
+            let contexte =
+                ToolsetContext::new(nom.to_string(), ContextLevel::Shared).expect("contexte");
+            ensure_catalog_context(&db, &ancien, &contexte, Some(nom))
+                .await
+                .expect("contexte d'avant la montée");
+            let lu = serde_json::from_value::<ToolsetContext>(
+                catalog_context::Entity::find()
+                    .filter(catalog_context::Column::Name.eq(nom))
+                    .one(&db)
+                    .await
+                    .unwrap()
+                    .expect("le contexte est publié")
+                    .context,
+            )
+            .expect("relit");
+            assert!(
+                lu.toolset_names().is_empty(),
+                "le catalogue d'avant la montée ne nomme aucun toolset : {nom}"
+            );
+        }
+
+        ensure_catalog(&db)
+            .await
+            .expect("démarrage à la version courante");
+
+        for nom in [G_HOME, G_CONFIG] {
+            let lu = serde_json::from_value::<ToolsetContext>(
+                catalog_context::Entity::find()
+                    .filter(catalog_context::Column::Name.eq(nom))
+                    .one(&db)
+                    .await
+                    .unwrap()
+                    .expect("le contexte est toujours publié")
+                    .context,
+            )
+            .expect("relit");
+            assert_eq!(
+                lu.toolset_names(),
+                [G_VANYLINE_RESOURCES],
+                "{nom} reçoit G_vanyline_resources à la montée de version"
+            );
+        }
     }
 
     /// Scenario « définition administrateur intacte » : une ligne `G_vanyline_config` posée

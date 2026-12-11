@@ -54,6 +54,35 @@ La parité demande donc une fonction d'enrobage par fonction exposée (`resource
 noms appelés par le LLM changent de préfixe. À établir : s'il existe un moyen de réexporter un module entier ; sinon,
 comment un test détecte qu'un outil de la sandbox manque au toolset.
 
+## Constats de la validation du lot 1 (2026-12-11)
+
+**Bloquant : faille dans miryad-core 0.5.0.** Un utilisateur non administrateur peut déclarer le module brut `host`
+en dépendance d'un toolset privé et lire l'environnement du processus `app`. La correction est en amont
+(sebt3/miryad-core#118). **La montée se livre avec une version de miryad-core qui corrige toutes les issues trouvées
+en chemin** ; ni fusion ni déploiement avant. Ensuite : monter la version, ajouter un test qu'un non-admin ne peut pas assembler un toolset dépendant de `host`.
+
+**Accès nouveau.** L'agent de l'écran sandbox n'avait pas, en 0.4, accès à la sandbox. Il l'a désormais en entier
+(`dsd/app/sessions.md#DEC-12`).
+
+**À savoir pour la mise à jour d'une instance :**
+
+- Les étapes « agent » des workflows ne reçoivent plus les serveurs MCP liés sous le contexte utilisateur
+  `workflow_subagent`. Il faut y nommer un toolset : `G_vanyline_sandbox` pour la sandbox (le rôle lié doit
+  s'appeler `sandbox`), ou un toolset à soi qui enrobe les outils d'un autre serveur. vanyline ne le fait pas à la
+  place de l'utilisateur.
+- De même, un contexte personnel, ou un `G_home` / `G_config` modifié par un administrateur, ne gagne aucun toolset :
+  il faut les y ajouter à la main.
+- Les contextes publiés ne reçoivent leurs toolsets que si la version de `app` augmente : ne pas redéployer la montée
+  sous un numéro déjà installé.
+- Un sous-agent enregistré avant la montée porte une liste de toolsets vide, ce qui signifie désormais « aucun »
+  (sebt3/miryad-core#119) : à rouvrir et corriger tant que la correction n'est pas livrée.
+
+**Issues miryad-core ouvertes pour vanyline :** #118 (faille, bloquante), #119 (agents stockés), et pour les lots
+suivants #114 (liste des conversations), #115 (contrôle d'écriture des tableaux de bord), #116 (toolsets ajoutés à un
+contexte stocké).
+Côté lymaille : sebt3/lymaille#40 (documentation des fonctions sur plusieurs lignes ; contournée en mettant `Usage:`
+en première ligne).
+
 ## Lot 2 — tableaux de bord sur `miryad_core::dashboards`
 
 | Aujourd'hui dans `app` | Après |

@@ -113,12 +113,13 @@ Scenario: le catalogue suit la montée de version
 Scenario: les contextes d'écran nomment leur toolset
   Given une base vide puis @ensure_catalog
   When les contextes `G_home` et `G_config` sont lus
-  Then chacun nomme exactement le toolset `G_vanyline_resources`
+  Then chacun nomme exactement les toolsets `G_vanyline_resources` et `G_vanyline_ui` (au lot de la montée :
+    `G_vanyline_resources` seul, `G_vanyline_ui` arrive avec les actions d'interface)
 
 Scenario: un catalogue d'avant la montée reçoit ses toolsets
   Given des contextes `G_home` et `G_config` publiés par `vanyline` en version inférieure, sans toolset, non modifiés
   When @ensure_catalog s'exécute
-  Then les deux nomment `G_vanyline_resources` et `G_vanyline_ui`
+  Then les deux nomment `G_vanyline_resources` et `G_vanyline_ui` (au lot de la montée : `G_vanyline_resources` seul)
 
 Scenario: ouverture selon l'écran (`AC-4`)
   Given quatre ouvertures depuis écran accueil, projet, sandbox et configuration
@@ -128,7 +129,7 @@ Scenario: ouverture selon l'écran (`AC-4`)
     `H_` avec `G_vanyline_project` / `G_vanyline_sandbox`
 
 Tasks:
-  [ ] Montée 0.5.0 (2026-12-10) : tests des deux Scenario de toolsets, puis publication des toolsets et
+  [x] Montée 0.5.0 (2026-12-10) : tests des deux Scenario de toolsets, puis publication des toolsets et
     `with_toolset` sur les contextes publiés.
   [x] Lot 2 (#70) : publier les types `G_project` et `G_sandbox` ; adapter le test des
     `script_grants` des types (quatre types) ; l'hôte les lit (`./host.sdd`).

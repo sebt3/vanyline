@@ -254,6 +254,11 @@ pub async fn derive_context<S: ClusterSource>(
         context = context
             .with_role(SANDBOX_ROLE.to_owned(), url.clone())
             .map_err(|erreur| invalid(CONTEXT, erreur))?;
+        // Le contexte nomme le toolset livré `sandbox` : ses appels `sandbox::…` passent par lui
+        // (`context_derive.sdd`, le toolset suit la sandbox ; `hote#FR-11`).
+        context = context
+            .with_toolset(super::toolset_store::SANDBOX_TOOLSET.to_owned())
+            .map_err(|erreur| invalid(CONTEXT, erreur))?;
     }
     Ok(DerivedContext {
         context,
@@ -395,6 +400,33 @@ mod tests {
         let roles = serde_json::to_value(&derive.context).expect("sérialisable")["roles"].clone();
         assert_eq!(roles["sandbox"], json!(url));
         assert_eq!(parametres(&derive.context)["branch"], json!("feature"));
+    }
+
+    /// Scenario: le toolset suit la sandbox
+    #[tokio::test]
+    async fn le_toolset_suit_la_sandbox() {
+        let source = cluster(
+            Some(projet(Some("main"))),
+            vec![sandbox("demo-feature", "demo", "feature", "Running")],
+        );
+        let avec = derive_context(&source, "alice", "demo", Some("feature")).await;
+        let Ok(avec) = avec else {
+            panic!("contexte attendu, obtenu {avec:?}");
+        };
+        let noms: Vec<String> = avec.context.toolset_names().to_vec();
+        assert_eq!(
+            noms,
+            vec![crate::host::toolset_store::SANDBOX_TOOLSET.to_owned()],
+            "avec --sandbox, le contexte nomme exactement le toolset livré `sandbox`"
+        );
+        let sans = derive_context(&source, "alice", "demo", None).await;
+        let Ok(sans) = sans else {
+            panic!("contexte attendu, obtenu {sans:?}");
+        };
+        assert!(
+            sans.context.toolset_names().is_empty(),
+            "sans --sandbox, le contexte ne nomme aucun toolset"
+        );
     }
 
     /// Scenario: sandbox d'un autre projet ou arrêtée

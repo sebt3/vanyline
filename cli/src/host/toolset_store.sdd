@@ -89,6 +89,6 @@ Scenario: le toolset livré ne se remplace pas
   Then la lecture rend le toolset livré ; les deux écritures sont refusées
 
 Tasks:
-  [ ] Montée lymaille 0.7 (2026-12-10) : test du Scenario « le toolset livré ne se remplace pas », puis @shipped_toolset.
+  [x] Montée lymaille 0.7 (2026-12-10) : test du Scenario « le toolset livré ne se remplace pas », puis @shipped_toolset.
   [x] `toolset_store.rs` et ses tests.
   [x] Décidé 2026-11-17 : brouillons dans le répertoire frère `toolsets-drafts/<nom>/`.

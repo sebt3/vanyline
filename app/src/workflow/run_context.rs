@@ -139,6 +139,10 @@ mod tests {
             depends_on: Vec::new(),
             kind: kind.to_string(),
             config,
+            when: None,
+            run_if_skipped: false,
+            exports: std::collections::BTreeMap::new(),
+            on_failure: miryad_core::workflow::OnFailure::Fail,
         }
     }
 

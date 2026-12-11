@@ -305,6 +305,9 @@ pub(crate) fn sous_agent_step(
         secrets: Arc::new(EnvSecretResolver),
         registry: Arc::new(ResourceRegistry::new()),
         host,
+        // Aucun client amont (`prometheus`, `loki`, `feeds`) : `Default` ne charge rien
+        // (miryad-core 0.5.0, `src/lymaille/upstream.sdd` — runtime.sdd, montée 0.5.0).
+        upstream: Arc::default(),
     })
     .with_max_secs_ceiling(ceiling)
     .map_err(|e| {
@@ -1008,6 +1011,10 @@ mod tests {
             depends_on: vec![],
             kind: "sonde".to_string(),
             config: serde_json::json!({}),
+            when: None,
+            run_if_skipped: false,
+            exports: std::collections::BTreeMap::new(),
+            on_failure: miryad_core::workflow::OnFailure::Fail,
         }]);
 
         let anse = runtime

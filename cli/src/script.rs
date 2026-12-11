@@ -19,7 +19,9 @@ use crate::exit_code::{self, Outcome as ExitOutcome};
 use crate::host::audit::{AuditEntry, AuditLog};
 use crate::host::context_derive::derive_context;
 use crate::host::layers::Layers;
+use crate::host::toolset_store::FileToolsets;
 use crate::session_open::{KubeEnv, OpenEnv, accorder, nouvel_identifiant};
+use crate::toolset_cmd::PLAFOND_RENDU_TOOLSET;
 
 /// Marqueur d'un usage invalide : fichier illisible ou vide, paramètre mal formé, identifiant ou doublon, owner absent.
 const USAGE: &str = "VNL-CLI-SCR-001";
@@ -193,17 +195,23 @@ pub async fn run_script_with<E: OpenEnv>(
         }
     };
 
-    // Modules accordés au contexte, comme à une session (`cli#BR-3`), puis moteur avec `param`.
+    // Modules accordés au contexte, comme à une session (`cli#BR-3`) : le registre des capacités puis la présentation
+    // assemblée des toolsets nommés par le contexte, moteur avec `param` par-dessus.
+    let stock = FileToolsets::new(&layers, PLAFOND_RENDU_TOOLSET);
     let puits: Arc<dyn EventSink> = Arc::new(NullSink::new());
     let horloge: Arc<dyn Clock> = Arc::new(SystemClock::new());
-    let grants = match accorder(env, &cluster, &derived, &owner, &puits, &horloge, &id).await {
-        Ok(grants) => grants,
+    let presentation = match accorder(
+        env, &cluster, &derived, &owner, &stock, &puits, &horloge, &id,
+    )
+    .await
+    {
+        Ok(presentation) => presentation,
         Err(cause) => {
             let _ = writeln!(erreur, "{cause}");
             return ExitOutcome::Failure;
         }
     };
-    let moteur = match ScratchpadEngine::builder(ScratchpadLimits::new(), grants)
+    let moteur = match ScratchpadEngine::builder(ScratchpadLimits::new(), presentation)
         .with_registration(enregistrer_param(paires))
         .build()
     {
@@ -327,7 +335,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
-    use lymaille::{Provider, ScriptedConnector, ScriptedProvider};
+    use lymaille::{McpTool, Provider, ScriptedConnector, ScriptedProvider};
     use vanyline_crds::{Project, ProjectSpec, Sandbox, SandboxSpec, SandboxStatus};
 
     use super::{Flux, ScriptArgs, parse_param, run_script_with};
@@ -438,6 +446,7 @@ mod tests {
     /// Environnement de test : cluster simulé, MCP simulé, répertoire personnel temporaire.
     struct FakeEnv {
         home: PathBuf,
+        connecteur: Arc<ScriptedConnector>,
     }
 
     impl OpenEnv for FakeEnv {
@@ -477,8 +486,8 @@ mod tests {
             _cluster: &FauxCluster,
             _owner: &str,
             _url: &str,
-        ) -> Result<ScriptedConnector, String> {
-            Ok(ScriptedConnector::new(Vec::new()))
+        ) -> Result<Arc<ScriptedConnector>, String> {
+            Ok(Arc::clone(&self.connecteur))
         }
     }
 
@@ -519,6 +528,7 @@ mod tests {
         let issue = run_script_with(
             &FakeEnv {
                 home: home.to_path_buf(),
+                connecteur: Arc::new(ScriptedConnector::new(Vec::new())),
             },
             args,
             global(),
@@ -833,5 +843,65 @@ mod tests {
             ),
             autre => panic!("une paire sans `=` est refusée, obtenu {autre:?}"),
         }
+    }
+
+    // Acceptation : `vanyline script` atteint une fonction de la sandbox par le toolset livré
+    // (`script.sdd`, Tasks : les appels `sandbox::…` des scripts existants restent valides ;
+    // `hote#FR-11`). Runtime multi-thread : le module MCP de lymaille exige un runtime multi-thread, comme la
+    // production (`#[tokio::main]`).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn script_atteint_une_fonction_de_la_sandbox() {
+        let home = tempfile::tempdir().expect("répertoire personnel temporaire");
+        let fichier = ecrire_script(
+            home.path(),
+            "lit.rhai",
+            "sandbox::read_file(#{path: \"src/main.rs\"})",
+        );
+        let connecteur = Arc::new(ScriptedConnector::new(vec![McpTool::new(
+            "read_file",
+            "Lit un fichier de la sandbox",
+            serde_json::json!({
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"]
+            }),
+        )]));
+        let sortie = Tampon::default();
+        let erreur = Tampon::default();
+        let flux = Flux {
+            sortie: Box::new(sortie.clone()),
+            erreur: Box::new(erreur.clone()),
+        };
+
+        let issue = run_script_with(
+            &FakeEnv {
+                home: home.path().to_path_buf(),
+                connecteur: Arc::clone(&connecteur),
+            },
+            demande(fichier, &[], None, false),
+            global(),
+            flux,
+        )
+        .await;
+
+        assert_eq!(
+            issue,
+            Outcome::Success,
+            "le script doit réussir, erreur : {}",
+            erreur.texte()
+        );
+        assert_eq!(
+            connecteur.calls(),
+            1,
+            "le script doit atteindre la sandbox exactement une fois"
+        );
+        assert_eq!(
+            connecteur
+                .received()
+                .first()
+                .and_then(|valeur| valeur.get("path")),
+            Some(&serde_json::json!("src/main.rs")),
+            "le connecteur reçoit `read_file` avec ce chemin"
+        );
     }
 }

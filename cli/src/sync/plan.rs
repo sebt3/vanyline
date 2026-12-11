@@ -297,7 +297,7 @@ mod tests {
         let source = arbre(&[
             ("propre.md", "rien à voir\n"),
             ("cle.md", "sk-abcdef0123456789\n"),
-            ("entete.md", "Authorization: Bearer abc\n"),
+            ("entete.md", "Authorization: Bearer abcdef0123456789abcd\n"),
         ]);
         let secrets = find_secrets(&source, &DefaultSecretDetector::default());
         assert!(secrets.contains(&rel("cle.md")), "obtenu : {secrets:?}");

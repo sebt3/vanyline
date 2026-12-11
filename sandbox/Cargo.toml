@@ -86,6 +86,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # Auto-dépendance avec feature : expose `auth::test_support` à `sandbox/tests/`
 # (prescription de sandbox/src/auth.sdd, tâche « feature cargo test »).
 vanyline-sandbox = { path = ".", features = ["test"] }
+# `lib/src/sandbox_toolset.sdd` (Can modify) : le test de correspondance
+# `sandbox/tests/toolset.rs` compare l'inventaire `tools/list` aux fonctions du
+# source du toolset, porté par `vanyline-lib`.
+vanyline-lib = { path = "../lib" }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tempfile = "3"

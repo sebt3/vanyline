@@ -78,6 +78,6 @@ Scenario: projet introuvable
   Then @HostError::Cluster « introuvable »
 
 Tasks:
-  [ ] Montée lymaille 0.7 (2026-12-10) : test du Scenario « le toolset suit la sandbox », puis `with_toolset`.
+  [x] Montée lymaille 0.7 (2026-12-10) : test du Scenario « le toolset suit la sandbox », puis `with_toolset`.
   [x] `context_derive.rs` et ses tests (client K8s simulé par le seam `ClusterSource`).
   [x] Décidé 2026-11-17 : type et agent `vanyline-cli` MINIMAUX (prompt d'une phrase, agent de développement sur la sandbox), à enrichir par fichiers ; la CLI n'a pas de workflows (ils relèvent d'`app`).

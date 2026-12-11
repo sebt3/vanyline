@@ -16,6 +16,7 @@ Owns:
 Can modify:
   ../../sandbox/Cargo.toml — dev-dependency `vanyline-lib`, pour le test de correspondance
   ../../sandbox/tests/toolset.rs
+  ../../app/src/sessions/toolsets.rs — les tests d'assemblage du source (`app` dépend déjà de `lymaille`)
 
 References:
   /dsd/app/sessions.md — `FR-14`, `DEC-12`, `DEC-13`, `AC-10`
@@ -38,8 +39,9 @@ Must:
   Chaque fonction prend un seul argument, une map, qu'elle transmet sans le transformer à la fonction de même nom
     de la dépendance, et rend sa valeur telle quelle ; une erreur de l'appel remonte inchangée.
   Chaque fonction est précédée d'un commentaire de documentation `///` qui dit ce qu'elle fait, nomme les champs
-    attendus (requis puis optionnels) et donne un exemple d'appel : le LLM ne voit plus le schéma d'entrée du
-    serveur MCP à travers l'enrobage.
+    attendus (requis puis optionnels) et donne un exemple d'appel sur une ligne commençant par `Usage: ` (la seule
+    forme que l'introspection de `lymaille` reconnaît) : le LLM ne voit plus le schéma d'entrée du serveur MCP à
+    travers l'enrobage.
 
 Must not:
   Ajouter une fonction composite, un défaut d'argument ou une validation : la sandbox valide.
@@ -54,8 +56,9 @@ Scenario: le source s'assemble sur la dépendance
   Given un module factice enregistré sous `sandbox` qui rend le nom et l'argument de chaque appel
   When le source est évalué avec ce module et `read_file(#{path: "a"})` appelée
   Then le factice reçoit `read_file` avec `#{path: "a"}` et sa valeur est rendue telle quelle
+  And il en va de même pour chacune des autres fonctions : chacune atteint la fonction de son propre nom
 
 Tasks:
-  [ ] Tests d'abord, puis `sandbox_toolset.{rs,rhai}` et le test de correspondance.
-  [?] Les commentaires `///` d'une fonction de script sont-ils rendus par l'introspection d'un toolset assemblé par
-      `lymaille` 0.7 ? À établir avant le source ; sinon la documentation doit passer par un skill du toolset.
+  [x] Tests d'abord, puis `sandbox_toolset.{rs,rhai}` et le test de correspondance.
+  [x] Les commentaires `///` d'une fonction de script sont-ils rendus par l'introspection d'un toolset assemblé par
+      `lymaille` 0.7 ? Oui (2026-12-11, test dans `app/src/sessions/toolsets.rs`) : aucun skill nécessaire.

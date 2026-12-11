@@ -43,7 +43,8 @@ Exposes:
     `subagent_max_secs`) : config `{ "agent": <nom d'un sous-agent publié avec schéma de
     sortie>, "task": <gabarit>, "max_secs"?: <entier>, "max_turns"?: <entier> }`, aucune clé
     inconnue ; le lien des serveurs MCP du step se règle sous le type de contexte
-    `"workflow_subagent"` (@SUBAGENT_CONTEXT_TYPE de miryad-core, côté utilisateur). Le kind
+    `"workflow_subagent"` (@SUBAGENT_CONTEXT_TYPE de miryad-core, côté utilisateur). Depuis miryad-core 0.5, un
+    serveur lié n'est utilisable que si ce contexte nomme aussi un toolset qui en dépend ; vanyline n'en ajoute aucun. Le kind
     `agent` de vanyline n'existe plus (chantier lymaille C1) : une définition portant
     `kind: "agent"` est refusée au rattachement comme tout kind inconnu ; les définitions en
     base datant de l'ancien kind ne sont pas migrées (table propre).

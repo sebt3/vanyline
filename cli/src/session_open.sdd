@@ -51,7 +51,7 @@ Handles:
     moteur ; il entre au registre `Capabilities` sous le nom `sandbox`. Le moteur reçoit la `Presentation` que rend
     `assemble` des toolsets nommés par le contexte dérivé sur ce registre. Un toolset omis par l'assemblage fait
     échouer l'ouverture (`OpenError::Sandbox`, `VNL-CLI-SES-003`, qui nomme le toolset et la raison) : une session
-    sans l'outil demandé ne démarre pas. Cette construction (registre puis présentation) reste l'unique fonction
+    sans l'outil demandé ne démarre pas. Il en va de même d'un toolset nommé par le contexte et introuvable. Cette construction (registre puis présentation) reste l'unique fonction
     partagée avec `script` (`./script.sdd`).
   Les relais `fs` et `shell` de lymaille restent désactivés : toute action sur le code passe par le
     MCP de la sandbox (`dsd/cli.md#DEC-2`).
@@ -102,7 +102,7 @@ Scenario: cluster injoignable
   Then `OpenError::Cluster` (`VNL-K8S-001`), aucun verrou conservé
 
 Tasks:
-  [ ] Montée lymaille 0.7 (2026-12-10) : tests des deux Scenario ci-dessus, puis remplacer `Grants`/`GrantedModule`
+  [x] Montée lymaille 0.7 (2026-12-10) : tests des deux Scenario ci-dessus, puis remplacer `Grants`/`GrantedModule`
     (disparus) par `Capabilities` + `assemble`. L'essai de montée n'a mesuré que les deux premières erreurs de
     compilation de la CLI : en attendre d'autres derrière.
   [x] `session_open.rs` et ses tests (hôte simulé par les seams des stores ; cluster simulé).
